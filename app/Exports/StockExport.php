@@ -5,15 +5,18 @@ namespace App\Exports;
 use App\Models\Operation;
 use App\Models\Stock;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 
-class StockExport implements FromCollection, WithMapping, WithHeadings, ShouldAutoSize
+class StockExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping
 {
     protected $stock;
+
     protected $cutoffDate;
+
     public function __construct(Stock $stock, $cutoffDate)
     {
         $this->stock = $stock;
@@ -25,7 +28,7 @@ class StockExport implements FromCollection, WithMapping, WithHeadings, ShouldAu
         return [
             'Tanggal Operasi',
             ['Nama Produk',
-            'SKU'],
+                'SKU'],
             'No. Batch',
             'Supplier',
             'Lokasi',
@@ -44,7 +47,7 @@ class StockExport implements FromCollection, WithMapping, WithHeadings, ShouldAu
         return [
             Carbon::parse($operation->operation_date)->format('Y-m-d H:i:s'),
             [$operation->product->name,
-            $operation->product->sku],
+                $operation->product->sku],
             $operation->batch->batch_number,
             $operation->batch->supplier->partner->name ?? 'N/A',
             $operation->location->name,
@@ -56,10 +59,7 @@ class StockExport implements FromCollection, WithMapping, WithHeadings, ShouldAu
         ];
     }
 
-    /**
-    * @return \Illuminate\Support\Collection
-    */
-    public function collection()
+    public function collection(): Collection
     {
         $operations = Operation::with([
             'product:id,name,sku,product_type_id',
@@ -69,14 +69,14 @@ class StockExport implements FromCollection, WithMapping, WithHeadings, ShouldAu
             'batch:id,batch_number,supplier_id',
             'batch.supplier:id,partner_id',
             'batch.supplier.partner:id,name',
-            'user:id,name'
+            'user:id,name',
         ])
-        ->where('product_id', $this->stock->product_id)
-        ->where('batch_id', $this->stock->batch_id)
-        ->whereBetween('operation_date', [($this->cutoffDate ?? \Carbon\Carbon::parse('1900-01-01')), now()])
-        ->orderBy('operation_date', 'asc')
-        ->orderBy('id', 'asc')
-        ->get();
+            ->where('product_id', $this->stock->product_id)
+            ->where('batch_id', $this->stock->batch_id)
+            ->whereBetween('operation_date', [($this->cutoffDate ?? \Carbon\Carbon::parse('1900-01-01')), now()])
+            ->orderBy('operation_date', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
 
         $operationDeltas = $operations->map(function ($op) {
             $type = $op->operation_type;
@@ -100,8 +100,12 @@ class StockExport implements FromCollection, WithMapping, WithHeadings, ShouldAu
                 $adj = null;
                 if (isset($op->remarks)) {
                     $r = strtolower($op->remarks);
-                    if (str_contains($r, 'addition')) $adj = 'addition';
-                    if (str_contains($r, 'subtraction')) $adj = 'subtraction';
+                    if (str_contains($r, 'addition')) {
+                        $adj = 'addition';
+                    }
+                    if (str_contains($r, 'subtraction')) {
+                        $adj = 'subtraction';
+                    }
                 }
                 if ($adj === 'subtraction') {
                     $delta = -$qty;
@@ -113,9 +117,9 @@ class StockExport implements FromCollection, WithMapping, WithHeadings, ShouldAu
             } elseif ($type === 'transfer') {
                 // Aggregated card across locations: neutralize transfers
                 $delta = 0.0;
-            } elseif($type === 'transfer_in') {
+            } elseif ($type === 'transfer_in') {
                 $delta = +$qty;
-            } elseif($type === 'transfer_out') {
+            } elseif ($type === 'transfer_out') {
                 $delta = -$qty;
             } else {
                 // Unknown type -> neutral
@@ -124,6 +128,7 @@ class StockExport implements FromCollection, WithMapping, WithHeadings, ShouldAu
 
             // Attach the computed delta
             $op->delta = $delta;
+
             return $op;
         });
 
@@ -137,6 +142,7 @@ class StockExport implements FromCollection, WithMapping, WithHeadings, ShouldAu
         $operationsWithBalance = $operationDeltas->map(function ($op) use (&$running, $openingBalance) {
             $running += (float) $op->delta;
             $op->balance = $openingBalance + $running;
+
             return $op;
         });
 
