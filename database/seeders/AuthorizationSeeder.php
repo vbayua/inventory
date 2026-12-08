@@ -44,6 +44,15 @@ class AuthorizationSeeder extends Seeder
             )
         );
 
+        $productionPermissions = [
+            'production.pick' => 'Pick, withdraw and classify production material picks',
+            'production.confirm' => 'Confirm production material picks at the line',
+        ];
+
+        $permissions = $permissions->merge(collect($productionPermissions)->map(
+            fn (string $description, string $name) => Permission::firstOrCreate(['name' => $name], ['description' => $description])
+        )->values());
+
         $adminRole = Role::firstOrCreate(
             ['name' => 'admin'],
             ['description' => 'System administrator with full permissions']

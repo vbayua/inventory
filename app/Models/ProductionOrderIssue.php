@@ -28,6 +28,11 @@ class ProductionOrderIssue extends Model
         return $this->belongsTo(ProductionOrderMaterial::class, 'production_order_material_id', 'id');
     }
 
+    public function pick(): BelongsTo
+    {
+        return $this->belongsTo(ProductionOrderPick::class, 'pick_id', 'id');
+    }
+
     public function batch(): BelongsTo
     {
         return $this->belongsTo(Batch::class, 'batch_id', 'id');

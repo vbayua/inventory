@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PickClassification;
 use App\Enums\ProductionOrderStatus;
 use App\Models\Bom;
 use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderMaterial;
+use App\Models\ProductionOrderPick;
 use App\Models\Stock;
-use App\Service\ProductionIssueService;
 use App\Service\ProductionOrderService;
 use App\Service\ProductionOrderStatusService;
-use Illuminate\Database\Eloquent\Builder;
+use App\Service\ProductionPickService;
+use App\Service\StockLevels;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -35,9 +38,21 @@ class ProductionOrderController extends Controller
             'bom:id,version,status',
             'materials',
             'materials.product:id,name,sku,unit',
+            'picks' => fn ($query) => $query->latest(),
+            'picks.batch:id,batch_number',
+            'picks.stock:id,location_id',
+            'picks.stock.location:id,name',
+            'picks.picker:id,name',
+            'picks.confirmer:id,name',
         ]);
 
-        return Inertia::render('Production/Show', ['production' => $production]);
+        return Inertia::render('Production/Show', [
+            'production' => $production,
+            'can' => [
+                'pick' => request()->user()->can('pick', $production),
+                'confirm' => request()->user()->can('confirm', $production),
+            ],
+        ]);
     }
 
     public function issue(ProductionOrder $production)
@@ -93,8 +108,11 @@ class ProductionOrderController extends Controller
         return Inertia::render('Production/Edit');
     }
 
-    public function createIssue(ProductionOrder $production, ProductionOrderMaterial $material)
+    public function createPick(ProductionOrder $production, ProductionOrderMaterial $material, StockLevels $stockLevels)
     {
+        $this->authorize('pick', $production);
+        abort_unless((int) $material->production_order_id === $production->id, 404);
+
         $production->load([
             'product:id,name,sku,unit',
             'bom:id,version,status',
@@ -104,12 +122,11 @@ class ProductionOrderController extends Controller
             'product:id,name,sku,unit',
         ]);
 
-
         return Inertia::render('Production/Issue/Create', [
             'production' => $production,
             'material' => $material,
-            'stocks' => $this->issuableStocksQuery($material)->get(),
-            'suggestedBatch' => Inertia::optional(fn () => $this->issuableStocksQuery($material)->get()),
+            'stocks' => $this->pickableStocks($stockLevels, $material),
+            'suggestedBatch' => Inertia::optional(fn () => $this->pickableStocks($stockLevels, $material)),
         ]);
     }
 
@@ -126,36 +143,28 @@ class ProductionOrderController extends Controller
     }
 
     /**
-     * Stocks of the material's component that can be issued, ordered FEFO:
-     * earliest expiry first, batches without expiry last, then oldest manufactured.
+     * Stock rows of the material's component with pickable quantity, ordered FEFO.
      *
-     * @return Builder<Stock>
+     * @return Collection<int, Stock>
      */
-    private function issuableStocksQuery(ProductionOrderMaterial $material): Builder
+    private function pickableStocks(StockLevels $stockLevels, ProductionOrderMaterial $material): Collection
     {
-        return Stock::query()
-            ->select('stocks.*')
-            ->join('batches', 'batches.id', '=', 'stocks.batch_id')
+        return $stockLevels->pickableStocksQuery((int) $material->component_product_id)
             ->with([
                 'product:id,name,sku,unit',
                 'batch:id,product_id,batch_number,manufacture_date,expiry_date',
                 'location:id,name,warehouse_id',
                 'location.warehouse:id,name',
             ])
-            ->where('stocks.product_id', $material->component_product_id)
-            ->where('stocks.quantity', '>', 0)
-            ->where(function (Builder $query) {
-                $query->whereNull('batches.expiry_date')
-                    ->orWhere('batches.expiry_date', '>=', now()->toDateString());
-            })
-            ->orderByRaw('batches.expiry_date is null')
-            ->orderBy('batches.expiry_date')
-            ->orderBy('batches.manufacture_date')
-            ->orderBy('stocks.id');
+            ->get()
+            ->append('pickable_quantity')
+            ->filter(fn (Stock $stock) => $stock->pickable_quantity > 0)
+            ->values();
     }
 
-    public function storeIssue(Request $request, ProductionOrder $production, ProductionOrderMaterial $material, ProductionIssueService $issueService)
+    public function storePick(Request $request, ProductionOrder $production, ProductionOrderMaterial $material, ProductionPickService $pickService): RedirectResponse
     {
+        $this->authorize('pick', $production);
         abort_unless((int) $material->production_order_id === $production->id, 404);
 
         $data = $request->validate([
@@ -166,13 +175,52 @@ class ProductionOrderController extends Controller
             'note' => ['nullable', 'string'],
         ]);
 
-        $wasIssued = $issueService->issue($production, $material, $data['request_uuid'], $data['picks'], $data['note'] ?? null);
+        $wasPicked = $pickService->pick($production, $material, $data['request_uuid'], $data['picks'], $data['note'] ?? null);
 
-        if (! $wasIssued) {
-            return redirect()->route('production.show', $production)->with('success', 'This issue was already submitted.');
+        if (! $wasPicked) {
+            return redirect()->route('production.show', $production)->with('success', 'This pick was already submitted.');
         }
 
-        return redirect()->route('production.show', $production)->with('success', 'Material issued successfully.');
+        return redirect()->route('production.show', $production)->with('success', 'Material picked. It is held until confirmed at the line.');
+    }
+
+    public function confirmPick(Request $request, ProductionOrder $production, ProductionOrderPick $pick, ProductionPickService $pickService): RedirectResponse
+    {
+        $this->authorize('confirm', $production);
+        abort_unless((int) $pick->production_order_id === $production->id, 404);
+
+        $data = $request->validate([
+            'confirmed_quantity' => ['required', 'numeric', 'gte:0'],
+            'reason_note' => ['nullable', 'string'],
+        ]);
+
+        $pickService->confirm($pick, (float) $data['confirmed_quantity'], $data['reason_note'] ?? null);
+
+        return redirect()->route('production.show', $production)->with('success', 'Pick confirmed.');
+    }
+
+    public function withdrawPick(ProductionOrder $production, ProductionOrderPick $pick, ProductionPickService $pickService): RedirectResponse
+    {
+        $this->authorize('pick', $production);
+        abort_unless((int) $pick->production_order_id === $production->id, 404);
+
+        $pickService->withdraw($pick);
+
+        return redirect()->route('production.show', $production)->with('success', 'Pick withdrawn.');
+    }
+
+    public function classifyPick(Request $request, ProductionOrder $production, ProductionOrderPick $pick, ProductionPickService $pickService): RedirectResponse
+    {
+        $this->authorize('pick', $production);
+        abort_unless((int) $pick->production_order_id === $production->id, 404);
+
+        $data = $request->validate([
+            'classification' => ['required', Rule::enum(PickClassification::class)],
+        ]);
+
+        $pickService->classify($pick, PickClassification::from($data['classification']));
+
+        return redirect()->route('production.show', $production)->with('success', 'Rejected pick classified.');
     }
 
     public function destroy(ProductionOrder $production)

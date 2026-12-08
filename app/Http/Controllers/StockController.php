@@ -10,6 +10,7 @@ use App\Exports\StockExport;
 use App\Http\Requests\StoreStockRequest;
 use App\Http\Requests\UpdateStockRequest;
 use App\Models\Operation;
+use App\Models\ProductionOrderPick;
 use App\Models\Stock;
 use App\Service\StockOperationService;
 use Carbon\Carbon;
@@ -97,7 +98,8 @@ class StockController extends Controller
                 'batch.supplier:id,partner_id',
                 'batch.supplier.partner:id,name',
                 'user:id,name',
-            ]),
+            ])->loadSum(['picks as hold_quantity' => fn ($query) => $query->holding()], ProductionOrderPick::holdExpression())
+                ->append('pickable_quantity'),
             'operations' => $operations,
         ]);
     }

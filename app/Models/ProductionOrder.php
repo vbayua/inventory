@@ -42,6 +42,11 @@ class ProductionOrder extends Model
         return $this->hasMany(ProductionOrderIssue::class);
     }
 
+    public function picks(): HasMany
+    {
+        return $this->hasMany(ProductionOrderPick::class);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

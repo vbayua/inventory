@@ -156,6 +156,10 @@ export interface Stock {
     status: Status;
     remarks: 'string';
     user_id?: number;
+    /** Quantity held by open or unclassified rejected Picks, when loaded with the hold. */
+    hold_quantity?: string | null;
+    /** quantity minus the Hold. */
+    pickable_quantity?: number;
     batch?: Batch;
     product?: Product;
     location?: Location;
@@ -372,6 +376,41 @@ export interface ProductionOrder {
     product?: Product;
     materials?: ProductionOrderMaterial[];
     issues?: ProductionOrderIssue[];
+    picks?: ProductionOrderPick[];
+}
+
+export type ProductionOrderPickStatus = 'open' | 'confirmed' | 'partially_confirmed' | 'rejected' | 'withdrawn';
+
+export type PickClassification = 'restock' | 'damaged';
+
+export interface ProductionOrderPick {
+    id: number;
+    request_uuid: string;
+    production_order_id: number;
+    production_order_material_id: number;
+    stock_id: number;
+    batch_id: number;
+    quantity: string;
+    unit: string;
+    status: ProductionOrderPickStatus;
+    suggested_batch_id?: number | null;
+    is_override: boolean;
+    override_note?: string | null;
+    picked_by?: number | null;
+    confirmed_by?: number | null;
+    confirmed_at?: string | null;
+    confirmed_quantity?: string | null;
+    rejected_quantity?: string | null;
+    reason_note?: string | null;
+    classification?: PickClassification | null;
+    classified_by?: number | null;
+    classified_at?: string | null;
+    created_at?: string;
+    updated_at?: string;
+    batch?: Batch;
+    stock?: Stock;
+    picker?: User;
+    confirmer?: User;
 }
 
 export interface ProductionOrderMaterial {

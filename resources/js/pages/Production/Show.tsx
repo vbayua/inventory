@@ -1,5 +1,6 @@
 import ConfirmDialog from "@/components/confirm-dialog";
 import ContainerLayout from "@/components/container-layout";
+import PickList from "@/components/production-picks/pick-list";
 import InputError from "@/components/input-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,10 +67,9 @@ const badge = (status: keyof typeof badgeVariant) => {
 type status = 'released' | 'in_progress' | 'completed' | 'cancelled';
 
 
-export default function Show({production} : {production: ProductionOrder}) {
-    console.log(production);
+export default function Show({production, can} : {production: ProductionOrder, can: {pick: boolean, confirm: boolean}}) {
     const productionMaterial = production.materials ?? [];
-    const canIssueStock = production.status === 'released' || production.status === 'in_progress';
+    const canPickStock = can.pick && (production.status === 'released' || production.status === 'in_progress');
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [confirmAttributes, setConfirmAttributes] = useState({
         title: '',
@@ -313,15 +313,15 @@ export default function Show({production} : {production: ProductionOrder}) {
                                             <TableCell className="md:text-xl">{material.product?.unit as string}</TableCell>
                                             <TableCell>
                                                 <ButtonGroup>
-                                                    {canIssueStock ? (
+                                                    {canPickStock ? (
                                                         <Button variant="outline" size="sm" asChild>
-                                                            <Link href={route('production.issue.create', { production: material?.production_order_id, material: material.id })} prefetch={false}>
-                                                                Issue Stock
+                                                            <Link href={route('production.pick.create', { production: material?.production_order_id, material: material.id })} prefetch={false}>
+                                                                Pick Stock
                                                             </Link>
                                                         </Button>
                                                     ) : (
-                                                        <Button variant="outline" size="sm" disabled title="Stock can only be issued to a released or in-progress production order">
-                                                            Issue Stock
+                                                        <Button variant="outline" size="sm" disabled title="Stock can only be picked for a released or in-progress production order, with the pick permission">
+                                                            Pick Stock
                                                         </Button>
                                                     )}
                                                 </ButtonGroup>
@@ -330,6 +330,16 @@ export default function Show({production} : {production: ProductionOrder}) {
                                     ))}
                                 </TableBody>
                             </Table>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Picks</CardTitle>
+                            <CardDescription>Picked stock is held until it is confirmed at the line. Rejected picks stay held until classified.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <PickList production={production} picks={production.picks ?? []} can={can} />
                         </CardContent>
                     </Card>
                 </div>

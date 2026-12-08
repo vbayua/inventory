@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ProductionOrderIssueType;
 use App\Models\Batch;
 use App\Models\Bom;
 use App\Models\Location;
@@ -8,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderIssue;
 use App\Models\ProductionOrderMaterial;
+use App\Models\ProductionOrderPick;
 use App\Models\Stock;
 use Database\Seeders\BlankStateSeeder;
 use Illuminate\Support\Str;
@@ -58,124 +58,103 @@ function stockWithBatch(Product $product, Location $location, ?string $expiryDat
 
 function issueCreateUrl(ProductionOrder $production, ProductionOrderMaterial $material): string
 {
-    return route('production.issue.create', [$production, $material]);
+    return route('production.pick.create', [$production, $material]);
 }
 
-it('suggests the issuable stock with the earliest expiry', function () {
-    stockWithBatch($this->component, $this->location, null, 50);
-    stockWithBatch($this->component, $this->location, now()->addMonths(6)->toDateString(), 50);
+it('suggests the pickable stocks in FEFO order', function () {
+    $noExpiry = stockWithBatch($this->component, $this->location, null, 50);
+    $later = stockWithBatch($this->component, $this->location, now()->addMonths(6)->toDateString(), 50);
     $earliest = stockWithBatch($this->component, $this->location, now()->addMonth()->toDateString(), 50);
 
     asAdmin()
         ->get(issueCreateUrl($this->production, $this->material))
         ->assertInertia(fn (Assert $page) => $page
             ->reloadOnly('suggestedBatch', fn (Assert $reload) => $reload
-                ->where('suggestedBatch.id', $earliest->id)
-                ->where('suggestedBatch.batch.batch_number', $earliest->batch->batch_number)));
+                ->where('suggestedBatch.0.id', $earliest->id)
+                ->where('suggestedBatch.0.batch.batch_number', $earliest->batch->batch_number)
+                ->where('suggestedBatch.1.id', $later->id)
+                ->where('suggestedBatch.2.id', $noExpiry->id)));
 });
 
-it('skips expired and empty stocks when suggesting a batch', function () {
+it('skips expired, empty and fully held stocks', function () {
     stockWithBatch($this->component, $this->location, now()->subDay()->toDateString(), 50);
     stockWithBatch($this->component, $this->location, now()->addDay()->toDateString(), 0);
-    $issuable = stockWithBatch($this->component, $this->location, now()->addYear()->toDateString(), 50);
+    $held = stockWithBatch($this->component, $this->location, now()->addMonth()->toDateString(), 5);
+    ProductionOrderPick::factory()->create(['production_order_material_id' => $this->material->id, 'stock_id' => $held->id, 'quantity' => 5]);
+    $pickable = stockWithBatch($this->component, $this->location, now()->addYear()->toDateString(), 50);
 
     asAdmin()
         ->get(issueCreateUrl($this->production, $this->material))
         ->assertInertia(fn (Assert $page) => $page
-            ->reloadOnly(['stocks', 'suggestedBatch'], fn (Assert $reload) => $reload
-                ->where('suggestedBatch.id', $issuable->id)
-                ->has('stocks', 1)
-                ->where('stocks.0.id', $issuable->id)));
+            ->has('stocks', 1)
+            ->where('stocks.0.id', $pickable->id)
+            ->where('stocks.0.pickable_quantity', 50));
 });
 
-it('does not load stocks or suggested batch on the initial visit', function () {
-    stockWithBatch($this->component, $this->location, null, 50);
+it('shows the pickable quantity, net of the hold', function () {
+    $stock = stockWithBatch($this->component, $this->location, null, 50);
+    ProductionOrderPick::factory()->create(['production_order_material_id' => $this->material->id, 'stock_id' => $stock->id, 'quantity' => 20]);
 
     asAdmin()
         ->get(issueCreateUrl($this->production, $this->material))
-        ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('Production/Issue/Create', false)
-            ->missing('stocks')
+            ->where('stocks.0.id', $stock->id)
+            ->where('stocks.0.pickable_quantity', 30)
             ->missing('suggestedBatch'));
 });
 
-function issueStoreUrl(ProductionOrder $production, ProductionOrderMaterial $material): string
+function pickStoreUrl(ProductionOrder $production, ProductionOrderMaterial $material): string
 {
-    return route('production.issue.store', [$production, $material]);
+    return route('production.pick.store', [$production, $material]);
 }
 
-it('issues stock, logs the issue and deducts the stock', function () {
-    $this->production->update(['status' => 'released']);
-    $stock = stockWithBatch($this->component, $this->location, null, 50);
-    $requestUuid = (string) Str::uuid();
-
-    asAdmin()
-        ->post(issueStoreUrl($this->production, $this->material), [
-            'request_uuid' => $requestUuid,
-            'picks' => [['stock_id' => $stock->id, 'quantity' => 30]],
-            'note' => 'First issue',
-        ])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('production.show', $this->production));
-
-    $issue = ProductionOrderIssue::sole();
-    expect($issue->request_uuid)->toBe($requestUuid)
-        ->and($issue->batch_id)->toBe($stock->batch_id)
-        ->and($issue->type)->toBe(ProductionOrderIssueType::Issue)
-        ->and((float) $issue->quantity)->toBe(30.0)
-        ->and($issue->operation_id)->not->toBeNull()
-        ->and($issue->is_override)->toBeFalsy()
-        ->and((float) $stock->fresh()->quantity)->toBe(20.0)
-        ->and((float) $this->material->fresh()->quantity_issued)->toBe(30.0);
-});
-
-it('ignores a replayed request uuid', function () {
-    $this->production->update(['status' => 'in_progress']);
-    $stock = stockWithBatch($this->component, $this->location, null, 50);
-    $payload = [
+/**
+ * Pick as one admin and confirm the whole Pick as another.
+ */
+function pickAndConfirm(ProductionOrder $production, ProductionOrderMaterial $material, Stock $stock, float $quantity, ?string $note = null)
+{
+    $response = asAdmin()->post(pickStoreUrl($production, $material), [
         'request_uuid' => (string) Str::uuid(),
-        'picks' => [['stock_id' => $stock->id, 'quantity' => 10]],
-    ];
+        'picks' => [['stock_id' => $stock->id, 'quantity' => $quantity]],
+        'note' => $note,
+    ]);
 
-    asAdmin()->post(issueStoreUrl($this->production, $this->material), $payload)->assertSessionHasNoErrors();
-    asAdmin()->post(issueStoreUrl($this->production, $this->material), $payload)
-        ->assertSessionHasNoErrors()
-        ->assertSessionHas('success', 'This issue was already submitted.');
+    $pick = ProductionOrderPick::where('status', 'open')->latest('id')->first();
 
-    expect(ProductionOrderIssue::count())->toBe(1)
-        ->and((float) $stock->fresh()->quantity)->toBe(40.0)
-        ->and((float) $this->material->fresh()->quantity_issued)->toBe(10.0);
-});
+    if ($pick) {
+        asAdmin()->post(route('production.pick.confirm', [$production, $pick]), ['confirmed_quantity' => $quantity])
+            ->assertSessionHasNoErrors();
+    }
 
-it('rejects issuing when the production order is not released or in progress', function (string $status) {
+    return $response;
+}
+
+it('rejects picking when the production order is not released or in progress', function (string $status) {
     $this->production->update(['status' => $status]);
     $stock = stockWithBatch($this->component, $this->location, null, 50);
 
     asAdmin()
-        ->post(issueStoreUrl($this->production, $this->material), [
+        ->post(pickStoreUrl($this->production, $this->material), [
             'request_uuid' => (string) Str::uuid(),
             'picks' => [['stock_id' => $stock->id, 'quantity' => 10]],
         ])
         ->assertSessionHasErrors('status');
 
-    expect(ProductionOrderIssue::count())->toBe(0)
-        ->and((float) $stock->fresh()->quantity)->toBe(50.0);
+    expect(ProductionOrderPick::count())->toBe(0);
 })->with(['draft', 'completed', 'cancelled']);
 
-it('rejects issuing more than the batch holds', function () {
+it('rejects picking more than the batch holds', function () {
     $this->production->update(['status' => 'released']);
     $stock = stockWithBatch($this->component, $this->location, null, 5);
 
     asAdmin()
-        ->post(issueStoreUrl($this->production, $this->material), [
+        ->post(pickStoreUrl($this->production, $this->material), [
             'request_uuid' => (string) Str::uuid(),
             'picks' => [['stock_id' => $stock->id, 'quantity' => 6]],
         ])
         ->assertSessionHasErrors('picks.0.quantity');
 
-    expect(ProductionOrderIssue::count())->toBe(0)
-        ->and((float) $stock->fresh()->quantity)->toBe(5.0);
+    expect(ProductionOrderPick::count())->toBe(0);
 });
 
 it('rejects stock of a different product', function () {
@@ -183,23 +162,14 @@ it('rejects stock of a different product', function () {
     $otherStock = stockWithBatch(Product::factory()->create(), $this->location, null, 50);
 
     asAdmin()
-        ->post(issueStoreUrl($this->production, $this->material), [
+        ->post(pickStoreUrl($this->production, $this->material), [
             'request_uuid' => (string) Str::uuid(),
             'picks' => [['stock_id' => $otherStock->id, 'quantity' => 1]],
         ])
         ->assertSessionHasErrors('picks.0.stock_id');
 
-    expect(ProductionOrderIssue::count())->toBe(0);
+    expect(ProductionOrderPick::count())->toBe(0);
 });
-
-function issuePicks(ProductionOrder $production, ProductionOrderMaterial $material, Stock $stock, float $quantity, ?string $note = null)
-{
-    return asAdmin()->post(issueStoreUrl($production, $material), [
-        'request_uuid' => (string) Str::uuid(),
-        'picks' => [['stock_id' => $stock->id, 'quantity' => $quantity]],
-        'note' => $note,
-    ]);
-}
 
 it('does not let an over-issue take stock reserved by another order', function () {
     $this->production->update(['status' => 'in_progress']);
@@ -221,43 +191,77 @@ it('does not let an over-issue take stock reserved by another order', function (
         'quantity_reserved' => 40,
     ]);
 
-    issuePicks($this->production, $this->material, $stock, 11, 'Extra for spillage')
+    pickAndConfirm($this->production, $this->material, $stock, 11, 'Extra for spillage')
         ->assertSessionHasErrors('picks');
 
-    expect(ProductionOrderIssue::count())->toBe(0)
+    expect(ProductionOrderPick::count())->toBe(0)
         ->and((float) $stock->fresh()->quantity)->toBe(50.0);
 
-    issuePicks($this->production, $this->material, $stock, 10)->assertSessionHasNoErrors();
+    pickAndConfirm($this->production, $this->material, $stock, 10)->assertSessionHasNoErrors();
 
     expect((float) $stock->fresh()->quantity)->toBe(40.0);
 });
 
-it('requires a note to issue above the required quantity', function () {
+it('counts open picks against the over-issue cap', function () {
+    $this->production->update(['status' => 'in_progress']);
+    $this->material->update(['quantity_reserved' => 10]);
+    $stock = stockWithBatch($this->component, $this->location, null, 12);
+    ProductionOrderPick::factory()->create(['production_order_material_id' => $this->material->id, 'stock_id' => $stock->id, 'quantity' => 10]);
+
+    asAdmin()
+        ->post(pickStoreUrl($this->production, $this->material), [
+            'request_uuid' => (string) Str::uuid(),
+            'picks' => [['stock_id' => $stock->id, 'quantity' => 2]],
+        ])
+        ->assertSessionHasErrors('note');
+});
+
+it('requires a note to pick above the required quantity', function () {
     $this->production->update(['status' => 'in_progress']);
     $this->material->update(['quantity_reserved' => 10]);
     $stock = stockWithBatch($this->component, $this->location, null, 50);
 
-    issuePicks($this->production, $this->material, $stock, 12)->assertSessionHasErrors('note');
+    pickAndConfirm($this->production, $this->material, $stock, 12)->assertSessionHasErrors('note');
 
-    expect(ProductionOrderIssue::count())->toBe(0);
+    expect(ProductionOrderPick::count())->toBe(0);
 
-    issuePicks($this->production, $this->material, $stock, 12, 'Extra for spillage')->assertSessionHasNoErrors();
+    pickAndConfirm($this->production, $this->material, $stock, 12, 'Extra for spillage')->assertSessionHasNoErrors();
 
     expect((float) $this->material->fresh()->quantity_issued)->toBe(12.0);
 });
 
-it('recomputes the remaining reservation after each issue', function () {
+it('requires a note to pick off the FEFO suggestion and records the override', function () {
+    $this->production->update(['status' => 'released']);
+    $earliest = stockWithBatch($this->component, $this->location, now()->addMonth()->toDateString(), 50);
+    $later = stockWithBatch($this->component, $this->location, now()->addYear()->toDateString(), 50);
+    $payload = [
+        'request_uuid' => (string) Str::uuid(),
+        'picks' => [['stock_id' => $later->id, 'quantity' => 5]],
+    ];
+
+    asAdmin()->post(pickStoreUrl($this->production, $this->material), $payload)->assertSessionHasErrors('note');
+
+    asAdmin()->post(pickStoreUrl($this->production, $this->material), [...$payload, 'note' => 'Earliest batch is on the top rack'])
+        ->assertSessionHasNoErrors();
+
+    $pick = ProductionOrderPick::sole();
+    expect($pick->is_override)->toBeTrue()
+        ->and($pick->suggested_batch_id)->toBe($earliest->batch_id)
+        ->and($pick->override_note)->toBe('Earliest batch is on the top rack');
+});
+
+it('recomputes the remaining reservation after each confirmed pick', function () {
     $this->production->update(['status' => 'in_progress']);
     $this->material->update(['quantity_reserved' => 10]);
     $stock = stockWithBatch($this->component, $this->location, null, 50);
 
-    issuePicks($this->production, $this->material, $stock, 4)->assertSessionHasNoErrors();
+    pickAndConfirm($this->production, $this->material, $stock, 4)->assertSessionHasNoErrors();
     expect((float) $this->material->fresh()->quantity_reserved)->toBe(6.0);
 
-    issuePicks($this->production, $this->material, $stock, 4)->assertSessionHasNoErrors();
+    pickAndConfirm($this->production, $this->material, $stock, 4)->assertSessionHasNoErrors();
     expect((float) $this->material->fresh()->quantity_reserved)->toBe(2.0);
 
-    issuePicks($this->production, $this->material, $stock, 4, 'Extra for spillage')->assertSessionHasNoErrors();
+    pickAndConfirm($this->production, $this->material, $stock, 4, 'Extra for spillage')->assertSessionHasNoErrors();
     expect((float) $this->material->fresh()->quantity_reserved)->toBe(0.0)
         ->and((float) $this->material->fresh()->quantity_issued)->toBe(12.0);
 });
@@ -266,7 +270,7 @@ it('lists issues with their batch and issuer on the issue log', function () {
     $this->production->update(['status' => 'in_progress']);
     $this->material->update(['quantity_reserved' => 10]);
     $stock = stockWithBatch($this->component, $this->location, null, 50);
-    issuePicks($this->production, $this->material, $stock, 4)->assertSessionHasNoErrors();
+    pickAndConfirm($this->production, $this->material, $stock, 4)->assertSessionHasNoErrors();
     $issue = ProductionOrderIssue::sole();
 
     asAdmin()

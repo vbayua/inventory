@@ -7,6 +7,7 @@ use App\Models\Batch;
 use App\Models\Location;
 use App\Models\Operation;
 use App\Models\Product;
+use App\Models\ProductionOrderPick;
 use App\Models\Stock;
 use App\Models\StockAdjustment;
 use App\Models\Unit;
@@ -171,6 +172,7 @@ class StockOperationService
 
     /**
      * Adjust a stock record so its quantity matches a counted target, expressed in the stock's own unit.
+     * Held stock is off the shelf, so the count is compared against quantity minus the Hold.
      *
      * @throws ValidationException If the target already matches the current quantity.
      */
@@ -179,7 +181,7 @@ class StockOperationService
         return DB::transaction(function () use ($stock, $targetQuantity, $remarks, $operationDate) {
             $stockId = $stock instanceof Stock ? $stock->id : $stock;
             $stock = Stock::where('id', $stockId)->lockForUpdate()->firstOrFail();
-            $currentQuantity = (float) $stock->quantity;
+            $currentQuantity = round((float) $stock->quantity - ProductionOrderPick::holdOnStock($stock->id), 4);
 
             if ($targetQuantity === $currentQuantity) {
                 throw ValidationException::withMessages(['quantity' => 'No adjustment needed']);
@@ -666,6 +668,10 @@ class StockOperationService
                         ]);
                     }
                     $newInBase = $currentBucketQtyInBase - $qtyInBase;
+
+                    if ($bucket === 'quantity') {
+                        $this->assertHoldIsKept($stock, $newInBase, $stockUnit);
+                    }
                     break;
                 default:
                     throw new InvalidArgumentException("Unknown stock change mode: {$mode}");
@@ -680,6 +686,61 @@ class StockOperationService
 
             return $stock;
         });
+    }
+
+    /**
+     * Move free stock into the rejected bucket, e.g. a Damaged Pick. Writes no operation.
+     * Refuses to take free stock below the Hold of the remaining Picks.
+     *
+     * @throws ValidationException If the free quantity cannot cover the move.
+     */
+    public function moveToRejectedBucket(Stock $stock, float $quantity): Stock
+    {
+        return DB::transaction(function () use ($stock, $quantity) {
+            $stock = Stock::whereKey($stock->id)->with('batch:id,minimum_quantity')->lockForUpdate()->firstOrFail();
+            $newQuantity = round((float) $stock->quantity - $quantity, 4);
+
+            if ($quantity <= 0 || $newQuantity < 0) {
+                throw ValidationException::withMessages([
+                    'quantity' => 'Insufficient stock to move into the rejected bucket.',
+                ]);
+            }
+
+            $this->assertHoldIsKept($stock, $newQuantity, null);
+
+            $stock->updateOrFail([
+                'quantity' => $newQuantity,
+                'quantity_rejected' => round((float) $stock->quantity_rejected + $quantity, 4),
+                'status' => $this->setStockStatus($newQuantity, (float) ($stock->batch?->minimum_quantity ?? 0)),
+            ]);
+
+            return $stock;
+        });
+    }
+
+    /**
+     * Refuse a decrement that would leave free quantity below the Hold of the stock row.
+     * Must run while the stock row is locked.
+     *
+     * @param  float  $newQuantity  The free quantity after the decrement, in base units when $stockUnit is given.
+     *
+     * @throws ValidationException
+     */
+    private function assertHoldIsKept(Stock $stock, float $newQuantity, ?Unit $stockUnit): void
+    {
+        $hold = ProductionOrderPick::holdOnStock($stock->id);
+
+        if ($hold <= 0) {
+            return;
+        }
+
+        $holdInSameUnit = $stockUnit ? $this->unitConverter->toBaseUnit($hold, $stockUnit) : $hold;
+
+        if (round($newQuantity, 4) < round($holdInSameUnit, 4)) {
+            throw ValidationException::withMessages([
+                'quantity' => "The stock is held by production picks ({$hold} {$stock->unit}); only the pickable quantity can be taken.",
+            ]);
+        }
     }
 
     public function transitionStockBucket(Stock $stock, float $quantity, string $fromBucket, string $toBucket, string $qualityStatus): Stock
@@ -835,6 +896,7 @@ class StockOperationService
             }
 
             $newInBase = $currentStockInBase - $qtyInBase;
+            $this->assertHoldIsKept($stock, $newInBase, $stockUnit);
             $newQuantity = $this->unitConverter->fromBaseUnit($newInBase, $stockUnit);
 
             $stock->update([

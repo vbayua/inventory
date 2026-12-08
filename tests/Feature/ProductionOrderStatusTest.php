@@ -1,12 +1,14 @@
 <?php
 
 use App\Enums\ProductionOrderIssueType;
+use App\Enums\ProductionOrderPickStatus;
 use App\Models\Batch;
 use App\Models\Bom;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderIssue;
+use App\Models\ProductionOrderPick;
 use App\Models\Stock;
 use Database\Seeders\BlankStateSeeder;
 use Illuminate\Support\Str;
@@ -175,6 +177,65 @@ it('completes an in-progress order with issues and releases its reservations', f
         ->and($this->production->started_at)->not->toBeNull()
         ->and($this->production->completed_at)->not->toBeNull()
         ->and((float) $this->production->materials()->sole()->quantity_reserved)->toBe(0.0);
+});
+
+it('turns open picks into rejected picks on cancel, keeping them held', function () {
+    updateProductionStatus($this->production, ['status' => 'released']);
+    $pick = ProductionOrderPick::factory()->create([
+        'production_order_material_id' => $this->production->materials()->sole()->id,
+        'stock_id' => $this->componentStock->id,
+        'quantity' => 5,
+    ]);
+
+    updateProductionStatus($this->production, ['status' => 'cancelled', 'cancel_note' => 'No longer needed'])
+        ->assertSessionHas('success');
+
+    $pick->refresh();
+    expect($pick->status)->toBe(ProductionOrderPickStatus::Rejected)
+        ->and((float) $pick->rejected_quantity)->toBe(5.0)
+        ->and($pick->reason_note)->toBe('No longer needed')
+        ->and($pick->classification)->toBeNull()
+        ->and($this->componentStock->fresh()->pickable_quantity)->toBe(17.0);
+});
+
+it('does not complete an order while a pick is open', function () {
+    updateProductionStatus($this->production, ['status' => 'released']);
+    updateProductionStatus($this->production, ['status' => 'in_progress']);
+    $material = $this->production->materials()->sole();
+    ProductionOrderPick::factory()->create(['production_order_material_id' => $material->id, 'stock_id' => $this->componentStock->id, 'quantity' => 5]);
+    ProductionOrderIssue::create([
+        'request_uuid' => Str::uuid()->toString(),
+        'production_order_id' => $this->production->id,
+        'production_order_material_id' => $material->id,
+        'batch_id' => $this->componentStock->batch_id,
+        'type' => ProductionOrderIssueType::Issue->value,
+        'quantity' => 17,
+    ]);
+
+    updateProductionStatus($this->production, ['status' => 'completed'])
+        ->assertSessionHasErrors('status');
+
+    expect($this->production->refresh()->status)->toBe('in_progress');
+});
+
+it('completes an order with an unclassified rejected pick', function () {
+    updateProductionStatus($this->production, ['status' => 'released']);
+    updateProductionStatus($this->production, ['status' => 'in_progress']);
+    $material = $this->production->materials()->sole();
+    ProductionOrderPick::factory()->rejected()->create(['production_order_material_id' => $material->id, 'stock_id' => $this->componentStock->id, 'quantity' => 5]);
+    ProductionOrderIssue::create([
+        'request_uuid' => Str::uuid()->toString(),
+        'production_order_id' => $this->production->id,
+        'production_order_material_id' => $material->id,
+        'batch_id' => $this->componentStock->batch_id,
+        'type' => ProductionOrderIssueType::Issue->value,
+        'quantity' => 17,
+    ]);
+
+    updateProductionStatus($this->production, ['status' => 'completed'])
+        ->assertSessionHas('success');
+
+    expect($this->production->refresh()->status)->toBe('completed');
 });
 
 it('rejects a transition the current status does not allow', function () {

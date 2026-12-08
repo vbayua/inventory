@@ -88,6 +88,58 @@ class StockLevels
     }
 
     /**
+     * Stock rows of the product that can be picked, ordered FEFO: earliest expiry first,
+     * batches without expiry last, then oldest manufactured. Each row carries its Hold
+     * as `hold_quantity`; rows fully held still appear, filter on pickable_quantity.
+     *
+     * @return Builder<Stock>
+     */
+    public function pickableStocksQuery(int $productId): Builder
+    {
+        return Stock::query()
+            ->select('stocks.*')
+            ->join('batches', 'batches.id', '=', 'stocks.batch_id')
+            ->withHold()
+            ->where('stocks.product_id', $productId)
+            ->where('stocks.quantity', '>', 0)
+            ->where(function (Builder $query) {
+                $query->whereNull('batches.expiry_date')
+                    ->orWhere('batches.expiry_date', '>=', today()->toDateString());
+            })
+            ->orderByRaw('batches.expiry_date is null')
+            ->orderBy('batches.expiry_date')
+            ->orderBy('batches.manufacture_date')
+            ->orderBy('stocks.id');
+    }
+
+    /**
+     * FEFO plan for drawing a quantity of the material from pickable stock.
+     *
+     * @return array<int, float> Quantity per stock id, in the material's unit.
+     */
+    public function fefoPlan(ProductionOrderMaterial $material, float $quantity): array
+    {
+        $plan = [];
+        $remaining = $quantity;
+
+        foreach ($this->pickableStocksQuery((int) $material->component_product_id)->get() as $stock) {
+            if ($remaining <= 0) {
+                break;
+            }
+
+            $pickable = $this->convert($stock->pickable_quantity, $stock->unit, $material->unit);
+            $take = round(min($pickable, $remaining), self::SCALE);
+
+            if ($take > 0) {
+                $plan[$stock->id] = $take;
+                $remaining = round($remaining - $take, self::SCALE);
+            }
+        }
+
+        return $plan;
+    }
+
+    /**
      * F6: remaining reservation of a released or in-progress line.
      */
     public function remainingReservation(float $quantityRequired, float $quantityIssued): float

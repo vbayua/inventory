@@ -147,8 +147,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/{production}/edit', [ProductionOrderController::class, 'edit'])->name('edit');
         Route::get('/{production}/issue', [ProductionOrderController::class, 'issue'])->name('issue');
         Route::put('/{production}/status', [ProductionOrderController::class, 'updateStatus'])->name('status.update');
-        Route::get('/{production}/issue/create/{material}', [ProductionOrderController::class, 'createIssue'])->name('issue.create');
-        Route::post('/{production}/issue/create/{material}', [ProductionOrderController::class, 'storeIssue'])->name('issue.store');
+        Route::get('/{production}/pick/{material}', [ProductionOrderController::class, 'createPick'])->name('pick.create');
+        Route::post('/{production}/pick/{material}', [ProductionOrderController::class, 'storePick'])->name('pick.store');
+        Route::post('/{production}/picks/{pick}/confirm', [ProductionOrderController::class, 'confirmPick'])->name('pick.confirm');
+        Route::post('/{production}/picks/{pick}/withdraw', [ProductionOrderController::class, 'withdrawPick'])->name('pick.withdraw');
+        Route::post('/{production}/picks/{pick}/classify', [ProductionOrderController::class, 'classifyPick'])->name('pick.classify');
     });
 
     Route::prefix('bom')->name('bom.')->group(function () {

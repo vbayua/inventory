@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use Database\Factories\StockFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Stock extends Model
 {
-    /** @use HasFactory<\Database\Factories\StockFactory> */
+    /** @use HasFactory<StockFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -52,5 +56,34 @@ class Stock extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function picks(): HasMany
+    {
+        return $this->hasMany(ProductionOrderPick::class);
+    }
+
+    /**
+     * Load the Hold of each stock row as `hold_quantity` in one aggregate query.
+     *
+     * @param  Builder<Stock>  $query
+     */
+    public function scopeWithHold(Builder $query): void
+    {
+        $query->withSum(['picks as hold_quantity' => fn (Builder $picks) => $picks->holding()], ProductionOrderPick::holdExpression());
+    }
+
+    /**
+     * Free quantity not held by Picks. Uses `hold_quantity` when loaded with withHold.
+     */
+    protected function pickableQuantity(): Attribute
+    {
+        return Attribute::get(function (): float {
+            $hold = array_key_exists('hold_quantity', $this->attributes)
+                ? (float) $this->attributes['hold_quantity']
+                : ProductionOrderPick::holdOnStock($this->id);
+
+            return round((float) $this->quantity - $hold, 4);
+        });
     }
 }

@@ -14,6 +14,7 @@ export default function StockDetailCard({
     location_name,
     supplier_name,
     quantity,
+    pickable_quantity,
     unit,
     status,
     minimum_quantity,
@@ -25,6 +26,7 @@ export default function StockDetailCard({
     location_name: string | undefined;
     supplier_name: string | undefined;
     quantity: number | undefined;
+    pickable_quantity?: number;
     unit: string | undefined;
     status: Status | undefined;
     minimum_quantity: number | undefined;
@@ -112,6 +114,12 @@ export default function StockDetailCard({
                         <CardDescription className="text-muted-foreground text-sm">Quantity</CardDescription>
                         <p className="text-primary text-2xl font-medium">{`${quantity} ${unit}`}</p>
                     </div>
+                    {pickable_quantity !== undefined && pickable_quantity !== quantity && (
+                        <div className="mt-2 flex items-center justify-between">
+                            <CardDescription className="text-muted-foreground text-sm">Pickable (held by picks: {Number(quantity) - pickable_quantity} {unit})</CardDescription>
+                            <p className="text-lg font-medium">{`${pickable_quantity} ${unit}`}</p>
+                        </div>
+                    )}
                     <Separator className="my-3" />
                     <div className="mt-2 flex items-center justify-between">
                         <CardDescription className="text-muted-foreground text-sm">Minimum Quantity</CardDescription>

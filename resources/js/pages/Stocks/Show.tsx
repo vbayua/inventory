@@ -288,6 +288,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations: 
                         location_name={stock?.location?.name}
                         supplier_name={stock?.batch?.supplier?.partner?.name}
                         quantity={Number(stock?.quantity)}
+                        pickable_quantity={stock?.pickable_quantity}
                         unit={stock?.unit}
                         status={stockStatus}
                         minimum_quantity={stock?.batch?.minimum_quantity}

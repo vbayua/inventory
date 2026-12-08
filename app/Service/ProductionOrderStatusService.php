@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Enums\ProductionOrderPickStatus;
 use App\Enums\ProductionOrderStatus;
 use App\Models\Bom;
 use App\Models\ProductionOrder;
@@ -119,8 +120,18 @@ class ProductionOrderStatusService
         ]);
     }
 
+    /**
+     * Complete an in-progress order. Blocked while any Pick is open; unclassified
+     * Rejected Picks do not block it.
+     */
     private function complete(ProductionOrder $production): void
     {
+        if ($production->picks()->where('status', ProductionOrderPickStatus::Open->value)->exists()) {
+            throw ValidationException::withMessages([
+                'status' => 'Confirm or withdraw every open pick before completing this production order.',
+            ]);
+        }
+
         if (! $production->issues()->exists()) {
             throw ValidationException::withMessages([
                 'status' => 'Nothing was issued to this production order.',
@@ -136,6 +147,10 @@ class ProductionOrderStatusService
         ]);
     }
 
+    /**
+     * Cancel with a required note. Open Picks become Rejected Picks, still held until
+     * the warehouse classifies them.
+     */
     private function cancel(ProductionOrder $production, ?string $cancelNote): void
     {
         if (blank($cancelNote)) {
@@ -143,6 +158,13 @@ class ProductionOrderStatusService
                 'cancel_note' => 'A note is required to cancel a production order.',
             ]);
         }
+
+        $production->picks()->where('status', ProductionOrderPickStatus::Open->value)->update([
+            'status' => ProductionOrderPickStatus::Rejected->value,
+            'rejected_quantity' => DB::raw('quantity'),
+            'reason_note' => $cancelNote,
+            'updated_at' => now(),
+        ]);
 
         $production->materials()->update(['quantity_reserved' => 0]);
 
