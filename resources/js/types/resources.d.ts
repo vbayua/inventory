@@ -371,6 +371,7 @@ export interface ProductionOrder {
     bom?: Bom;
     product?: Product;
     materials?: ProductionOrderMaterial[];
+    issues?: ProductionOrderIssue[];
 }
 
 export interface ProductionOrderMaterial {

@@ -139,7 +139,9 @@ it('ignores a replayed request uuid', function () {
     ];
 
     asAdmin()->post(issueStoreUrl($this->production, $this->material), $payload)->assertSessionHasNoErrors();
-    asAdmin()->post(issueStoreUrl($this->production, $this->material), $payload)->assertSessionHasNoErrors();
+    asAdmin()->post(issueStoreUrl($this->production, $this->material), $payload)
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'This issue was already submitted.');
 
     expect(ProductionOrderIssue::count())->toBe(1)
         ->and((float) $stock->fresh()->quantity)->toBe(40.0)
@@ -188,4 +190,92 @@ it('rejects stock of a different product', function () {
         ->assertSessionHasErrors('picks.0.stock_id');
 
     expect(ProductionOrderIssue::count())->toBe(0);
+});
+
+function issuePicks(ProductionOrder $production, ProductionOrderMaterial $material, Stock $stock, float $quantity, ?string $note = null)
+{
+    return asAdmin()->post(issueStoreUrl($production, $material), [
+        'request_uuid' => (string) Str::uuid(),
+        'picks' => [['stock_id' => $stock->id, 'quantity' => $quantity]],
+        'note' => $note,
+    ]);
+}
+
+it('does not let an over-issue take stock reserved by another order', function () {
+    $this->production->update(['status' => 'in_progress']);
+    $this->material->update(['quantity_reserved' => 10]);
+    $stock = stockWithBatch($this->component, $this->location, null, 50);
+
+    $otherOrder = ProductionOrder::create([
+        'order_number' => 'PO-0002',
+        'product_id' => $this->production->product_id,
+        'bom_id' => $this->production->bom_id,
+        'target_quantity' => 40,
+        'status' => 'released',
+    ]);
+    $otherOrder->materials()->create([
+        'component_product_id' => $this->component->id,
+        'unit' => 'pcs',
+        'quantity_per_unit' => 1,
+        'quantity_required' => 40,
+        'quantity_reserved' => 40,
+    ]);
+
+    issuePicks($this->production, $this->material, $stock, 11, 'Extra for spillage')
+        ->assertSessionHasErrors('picks');
+
+    expect(ProductionOrderIssue::count())->toBe(0)
+        ->and((float) $stock->fresh()->quantity)->toBe(50.0);
+
+    issuePicks($this->production, $this->material, $stock, 10)->assertSessionHasNoErrors();
+
+    expect((float) $stock->fresh()->quantity)->toBe(40.0);
+});
+
+it('requires a note to issue above the required quantity', function () {
+    $this->production->update(['status' => 'in_progress']);
+    $this->material->update(['quantity_reserved' => 10]);
+    $stock = stockWithBatch($this->component, $this->location, null, 50);
+
+    issuePicks($this->production, $this->material, $stock, 12)->assertSessionHasErrors('note');
+
+    expect(ProductionOrderIssue::count())->toBe(0);
+
+    issuePicks($this->production, $this->material, $stock, 12, 'Extra for spillage')->assertSessionHasNoErrors();
+
+    expect((float) $this->material->fresh()->quantity_issued)->toBe(12.0);
+});
+
+it('recomputes the remaining reservation after each issue', function () {
+    $this->production->update(['status' => 'in_progress']);
+    $this->material->update(['quantity_reserved' => 10]);
+    $stock = stockWithBatch($this->component, $this->location, null, 50);
+
+    issuePicks($this->production, $this->material, $stock, 4)->assertSessionHasNoErrors();
+    expect((float) $this->material->fresh()->quantity_reserved)->toBe(6.0);
+
+    issuePicks($this->production, $this->material, $stock, 4)->assertSessionHasNoErrors();
+    expect((float) $this->material->fresh()->quantity_reserved)->toBe(2.0);
+
+    issuePicks($this->production, $this->material, $stock, 4, 'Extra for spillage')->assertSessionHasNoErrors();
+    expect((float) $this->material->fresh()->quantity_reserved)->toBe(0.0)
+        ->and((float) $this->material->fresh()->quantity_issued)->toBe(12.0);
+});
+
+it('lists issues with their batch and issuer on the issue log', function () {
+    $this->production->update(['status' => 'in_progress']);
+    $this->material->update(['quantity_reserved' => 10]);
+    $stock = stockWithBatch($this->component, $this->location, null, 50);
+    issuePicks($this->production, $this->material, $stock, 4)->assertSessionHasNoErrors();
+    $issue = ProductionOrderIssue::sole();
+
+    asAdmin()
+        ->get(route('production.issue', $this->production))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Production/Issue/Index', false)
+            ->has('production.issues', 1)
+            ->where('production.issues.0.type', 'issue')
+            ->where('production.issues.0.batch.batch_number', $stock->batch->batch_number)
+            ->where('production.issues.0.user.name', $issue->user->name));
 });

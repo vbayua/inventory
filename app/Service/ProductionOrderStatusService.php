@@ -5,13 +5,17 @@ namespace App\Service;
 use App\Enums\ProductionOrderStatus;
 use App\Models\Bom;
 use App\Models\ProductionOrder;
+use App\Models\ProductionOrderMaterial;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ProductionOrderStatusService
 {
-    public function __construct(protected ProductionOrderService $productionOrderService) {}
+    public function __construct(
+        protected ProductionOrderService $productionOrderService,
+        protected StockLevels $stockLevels,
+    ) {}
 
     /**
      * Move a production order to the given status, enforcing the state machine guards
@@ -44,6 +48,9 @@ class ProductionOrderStatusService
     /**
      * Release only while the pinned BOM is still the product's active BOM, rebuilding
      * and freezing the requirement snapshot from its lines and reserving it in full.
+     * Blocks when any component's available stock cannot cover its requirement.
+     *
+     * Order Release -> Snapshot Materials -> Check Against Stock -> Reserve Stock
      */
     private function release(ProductionOrder $production): void
     {
@@ -55,19 +62,52 @@ class ProductionOrderStatusService
             ]);
         }
 
-        if (! $bom->lines()->exists()) {
+        $componentProductIds = $bom->lines()->sharedLock()->pluck('component_product_id')->all();
+
+        if ($componentProductIds === []) {
             throw ValidationException::withMessages([
                 'status' => 'The BOM has no lines to release.',
             ]);
         }
 
+        $this->stockLevels->lockProducts($componentProductIds);
+
         $this->productionOrderService->syncMaterialsFromBom($production, $bom, reserve: true);
+
+        $this->assertMaterialsAreAvailable($production);
 
         $production->update([
             'status' => ProductionOrderStatus::Released->value,
             'released_at' => now(),
             'released_by' => Auth::id(),
         ]);
+    }
+
+    /**
+     * Compare each material's requirement against the stock not reserved by other
+     * orders, reporting every shortage at once.
+     */
+    private function assertMaterialsAreAvailable(ProductionOrder $production): void
+    {
+        $materials = $production->materials()->with('product:id,name')->get();
+        $ownMaterialIds = $materials->modelKeys();
+
+        $shortages = $materials->map(function (ProductionOrderMaterial $material) use ($ownMaterialIds) {
+            $available = $this->stockLevels->available((int) $material->component_product_id, $material->unit, $ownMaterialIds);
+            $required = (float) $material->quantity_required;
+
+            if ($available >= $required) {
+                return null;
+            }
+
+            $short = round($required - $available, 4);
+
+            return "Not enough {$material->product?->name}: required {$required} {$material->unit}, available {$available}, short {$short}.";
+        })->filter()->values()->all();
+
+        if ($shortages !== []) {
+            throw ValidationException::withMessages(['status' => $shortages]);
+        }
     }
 
     private function start(ProductionOrder $production): void

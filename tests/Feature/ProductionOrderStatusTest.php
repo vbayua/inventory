@@ -3,9 +3,11 @@
 use App\Enums\ProductionOrderIssueType;
 use App\Models\Batch;
 use App\Models\Bom;
+use App\Models\Location;
 use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderIssue;
+use App\Models\Stock;
 use Database\Seeders\BlankStateSeeder;
 use Illuminate\Support\Str;
 
@@ -30,7 +32,31 @@ beforeEach(function () {
         'target_quantity' => 10,
         'status' => 'draft',
     ]);
+
+    $this->componentStock = releasableStock($this->component, 22);
 });
+
+function releasableStock(Product $product, float $quantity, ?string $expiryDate = null): Stock
+{
+    return Stock::create([
+        'product_id' => $product->id,
+        'location_id' => Location::factory()->create()->id,
+        'batch_id' => Batch::factory()->create(['product_id' => $product->id, 'expiry_date' => $expiryDate])->id,
+        'quantity' => $quantity,
+        'unit' => 'pcs',
+    ]);
+}
+
+function competingOrder(ProductionOrder $production): ProductionOrder
+{
+    return ProductionOrder::create([
+        'order_number' => 'PO-0002',
+        'product_id' => $production->product_id,
+        'bom_id' => $production->bom_id,
+        'target_quantity' => $production->target_quantity,
+        'status' => 'draft',
+    ]);
+}
 
 function updateProductionStatus(ProductionOrder $production, array $payload)
 {
@@ -61,6 +87,40 @@ it('does not release an order whose bom was retired after it was created', funct
 
     expect($this->production->refresh()->status)->toBe('draft')
         ->and($this->production->materials()->count())->toBe(0);
+});
+
+it('blocks release when components are short, reporting every shortage', function () {
+    $this->componentStock->update(['quantity' => 21]);
+    $otherComponent = Product::factory()->create();
+    $this->bom->lines()->create([
+        'component_product_id' => $otherComponent->id,
+        'quantity_per_unit' => 1,
+        'unit' => 'pcs',
+        'scrap_percentage' => 0,
+    ]);
+    releasableStock($otherComponent, 50, now()->subDay()->toDateString());
+
+    updateProductionStatus($this->production, ['status' => 'released'])
+        ->assertSessionHasErrors('status');
+
+    expect(session('errors')->get('status'))->toHaveCount(2)
+        ->and($this->production->refresh()->status)->toBe('draft')
+        ->and($this->production->materials()->count())->toBe(0);
+});
+
+it('does not let two orders reserve the same stock', function () {
+    $competing = competingOrder($this->production);
+
+    updateProductionStatus($this->production, ['status' => 'released'])->assertSessionHasNoErrors();
+    updateProductionStatus($competing, ['status' => 'released'])->assertSessionHasErrors('status');
+
+    expect($competing->refresh()->status)->toBe('draft');
+
+    $this->componentStock->update(['quantity' => 44]);
+
+    updateProductionStatus($competing, ['status' => 'released'])->assertSessionHasNoErrors();
+
+    expect($competing->refresh()->status)->toBe('released');
 });
 
 it('cancels a released order with a note and releases its reservations', function () {

@@ -38,6 +38,11 @@ class ProductionOrderIssue extends Model
         return $this->belongsTo(Batch::class, 'suggested_batch_id', 'id');
     }
 
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id', 'id');
+    }
+
     public function operation(): BelongsTo
     {
         return $this->belongsTo(Operation::class, 'operation_id', 'id');
