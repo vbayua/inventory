@@ -45,9 +45,10 @@ class ProductionOrderController extends Controller
         $production->load([
             'product:id,name,sku,unit',
             'bom:id,version,status',
-            'issues',
+            'issues' => fn ($query) => $query->latest(),
+            'issues.batch:id,batch_number',
+            'issues.user:id,name',
         ]);
-        dd($production);
 
         return Inertia::render('Production/Issue/Index', ['production' => $production]);
     }
@@ -61,7 +62,7 @@ class ProductionOrderController extends Controller
             $query->where('assemblable', true);
         })->get();
 
-        return Inertia::render('Production/Create', ['finishedGoods' => Inertia::optional(fn() => $finishedGoods)]);
+        return Inertia::render('Production/Create', ['finishedGoods' => Inertia::optional(fn () => $finishedGoods)]);
     }
 
     public function store(Request $request, ProductionOrderService $productionOrderService): RedirectResponse
@@ -103,11 +104,12 @@ class ProductionOrderController extends Controller
             'product:id,name,sku,unit',
         ]);
 
+
         return Inertia::render('Production/Issue/Create', [
             'production' => $production,
             'material' => $material,
             'stocks' => $this->issuableStocksQuery($material)->get(),
-            'suggestedBatch' => Inertia::optional(fn () => $this->issuableStocksQuery($material)->first()),
+            'suggestedBatch' => Inertia::optional(fn () => $this->issuableStocksQuery($material)->get()),
         ]);
     }
 
@@ -164,7 +166,11 @@ class ProductionOrderController extends Controller
             'note' => ['nullable', 'string'],
         ]);
 
-        $issueService->issue($production, $material, $data['request_uuid'], $data['picks'], $data['note'] ?? null);
+        $wasIssued = $issueService->issue($production, $material, $data['request_uuid'], $data['picks'], $data['note'] ?? null);
+
+        if (! $wasIssued) {
+            return redirect()->route('production.show', $production)->with('success', 'This issue was already submitted.');
+        }
 
         return redirect()->route('production.show', $production)->with('success', 'Material issued successfully.');
     }
