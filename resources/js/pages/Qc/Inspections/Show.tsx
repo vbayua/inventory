@@ -531,7 +531,7 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                                         <Label htmlFor="qty_passed" className="text-green-700">
                                                             Qty Passed
                                                         </Label>
-                                                        <input
+                                                        <Input
                                                             id="qty_passed"
                                                             type="number"
                                                             min={0}
@@ -542,14 +542,14 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                                                 setQuantityPassed(val);
                                                                 setQuantityRejected(totalReceived - val);
                                                             }}
-                                                            className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm focus:ring-1 focus:ring-green-500 focus:outline-none"
+                                                            className="focus-visible:border-green-500 focus-visible:ring-green-500/50"
                                                         />
                                                     </div>
                                                     <div className="space-y-1">
                                                         <Label htmlFor="qty_rejected" className="text-red-700">
                                                             Qty Rejected
                                                         </Label>
-                                                        <input
+                                                        <Input
                                                             id="qty_rejected"
                                                             type="number"
                                                             min={0}
@@ -560,7 +560,7 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                                                 setQuantityRejected(val);
                                                                 setQuantityPassed(totalReceived - val);
                                                             }}
-                                                            className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm focus:ring-1 focus:ring-red-500 focus:outline-none"
+                                                            className="focus-visible:border-red-500 focus-visible:ring-red-500/50"
                                                         />
                                                     </div>
                                                 </div>
