@@ -1,5 +1,6 @@
 <?php
 
+use App\DTO\StockData;
 use App\Http\Requests\ReceiveOrderStoreRequest;
 use App\Models\Batch;
 use App\Models\Location;
@@ -265,16 +266,15 @@ describe('Purchase Order Management', function () {
                 ->assertOk();
         });
 
-        test('purchase order show loads items, supplier, and location', function () {
+        test('purchase order show loads items and supplier', function () {
             $setup = createPurchaseOrderWithItems(itemCount: 2);
             asAdmin()->post(route('purchase-orders.store'), $setup['poPayload']);
 
             $po = PurchaseOrder::where('po_number', $setup['poPayload']['po_number'])->first();
-            $po->load('items.product', 'supplier', 'location');
+            $po->load('items.product', 'supplier');
 
             expect($po->items)->toHaveCount(2);
             expect($po->supplier)->not->toBeNull();
-            expect($po->location)->not->toBeNull();
         });
 
         test('purchase order show includes supplier contact details', function () {
@@ -471,9 +471,8 @@ describe('Purchase Order Management', function () {
     describe('Relationships', function () {
         test('purchase order belongs to a supplier', function () {
             $supplier = Supplier::factory()->create();
-            $location = Location::factory()->create();
 
-            $setup = createPurchaseOrderWithItems(supplier: $supplier, location: $location, itemCount: 1);
+            $setup = createPurchaseOrderWithItems(supplier: $supplier, itemCount: 1);
             asAdmin()->post(route('purchase-orders.store'), $setup['poPayload']);
 
             $po = PurchaseOrder::where('po_number', $setup['poPayload']['po_number'])->first();
@@ -482,16 +481,21 @@ describe('Purchase Order Management', function () {
             expect($po->supplier->id)->toBe($supplier->id);
         });
 
-        test('purchase order belongs to a location', function () {
+        test('each received line belongs to the location it was received at', function () {
             $location = Location::factory()->create();
+            $po = createPersistedPO(itemCount: 1)['po'];
+            $poItem = $po->items->first();
 
-            $setup = createPurchaseOrderWithItems(location: $location, itemCount: 1);
-            asAdmin()->post(route('purchase-orders.store'), $setup['poPayload']);
+            asAdmin()->post(route('purchase-orders.process-receive', $po), [
+                'purchase_order_id' => $po->id,
+                'receive_date' => now()->toDateString(),
+                'items' => [['product_id' => $poItem->product_id, 'quantity_received' => 10, 'location_id' => $location->id]],
+            ])->assertSessionHasNoErrors();
 
-            $po = PurchaseOrder::where('po_number', $setup['poPayload']['po_number'])->first();
+            $receivedLine = ReceiveOrderItem::where('purchase_order_item_id', $poItem->id)->firstOrFail();
 
-            expect($po->location)->toBeInstanceOf(Location::class);
-            expect($po->location->id)->toBe($location->id);
+            expect($receivedLine->location)->toBeInstanceOf(Location::class)
+                ->and($receivedLine->location->id)->toBe($location->id);
         });
 
         test('purchase order has many items', function () {
@@ -510,8 +514,8 @@ describe('Purchase Order Management', function () {
 
             $po = PurchaseOrder::where('po_number', $setup['poPayload']['po_number'])->first();
 
-            expect($po->receiveOrders)->toBeEmpty();
-            expect($po->receiveOrders())->toBeInstanceOf(HasMany::class);
+            expect($po->receive_orders)->toBeEmpty();
+            expect($po->receive_orders())->toBeInstanceOf(HasMany::class);
         });
 
         test('purchase order item belongs to a product', function () {
@@ -844,17 +848,12 @@ describe('Receiving Purchase Orders', function () {
             $data = createPersistedPO(itemCount: 2, qty: 50);
             $po = $data['po'];
 
-            $receivePayload = [
-                'items' => $po->items->map(fn ($item) => [
-                    'product_id' => $item->product_id,
-                    'purchase_order_item_id' => $item->id,
-                    'quantity_received' => $item->quantity, // receive everything
-                ])->toArray(),
-            ];
+            $receivePayload = receivePayload($po, $po->items->map(fn ($item) => [$item->product_id, $item->quantity])->all());
 
-            asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), $receivePayload)
-                ->assertRedirect(route('purchase-orders.show', $po))
+            $response = asAdmin()->post(route('purchase-orders.process-receive', $po), $receivePayload);
+
+            $response->assertSessionHasNoErrors()
+                ->assertRedirect(route('receive-orders.show', $po->receive_orders()->latest('id')->first()))
                 ->assertSessionHas('success');
 
             $po->refresh();
@@ -1004,7 +1003,7 @@ describe('Stock Creation and Update after Receiving', function () {
             'minimum_quantity' => 10,
         ];
 
-        $service->createInitialStock($product, $stockData);
+        $service->createInitialStock($product, StockData::fromArray([...$stockData, 'unit' => $product->unit]));
 
         return Stock::where('product_id', $product->id)
             ->where('location_id', $location->id)
@@ -1053,7 +1052,7 @@ describe('Stock Creation and Update after Receiving', function () {
             );
 
             $stock->refresh();
-            expect($stock->quantity)->toBe(150.0);
+            expect($stock->quantity)->toEqual(150);
         });
 
         test('multiple receives accumulate stock correctly', function () {
@@ -1064,12 +1063,12 @@ describe('Stock Creation and Update after Receiving', function () {
             // First receive
             $this->service->createInboundOperation($stock->product, $stock, 30, 'pcs', 'Receive #1');
             $stock->refresh();
-            expect($stock->quantity)->toBe(130.0);
+            expect($stock->quantity)->toEqual(130);
 
             // Second receive
             $this->service->createInboundOperation($stock->product, $stock, 20, 'pcs', 'Receive #2');
             $stock->refresh();
-            expect($stock->quantity)->toBe(150.0);
+            expect($stock->quantity)->toEqual(150);
         });
 
         test('each receive creates a separate operation record', function () {
@@ -1085,7 +1084,7 @@ describe('Stock Creation and Update after Receiving', function () {
                 ->get();
 
             expect($operations)->toHaveCount(2);
-            expect($operations->pluck('quantity')->sort()->values()->all())->toBe([20.0, 30.0]);
+            expect($operations->pluck('quantity')->sort()->values()->all())->toEqual([20, 30]);
         });
     });
 
@@ -1114,7 +1113,7 @@ describe('Stock Creation and Update after Receiving', function () {
             // After receiving enough to exceed minimum
             $this->service->createInboundOperation($stock->product, $stock, 50, 'pcs', 'Restocking');
             $stock->refresh();
-            expect($stock->quantity)->toBe(55.0);
+            expect($stock->quantity)->toEqual(55);
             expect($stock->status)->toBe('available');
         });
     });
@@ -1123,6 +1122,24 @@ describe('Stock Creation and Update after Receiving', function () {
     // End-to-end: PO → Receive → Stock
     // -----------------------------------------------------------------------
     describe('End-to-end PO receive to stock flow', function () {
+        /**
+         * Records a delivery for a PO line. Received quantities are summed from receive order lines.
+         */
+        function recordReceipt(PurchaseOrderItem $purchaseOrderItem, int $quantity): void
+        {
+            $receiveOrder = ReceiveOrder::create([
+                'purchase_order_id' => $purchaseOrderItem->purchase_order_id,
+                'receive_number' => 'RCV-'.fake()->unique()->numberBetween(10000, 99999),
+                'receive_date' => now()->toDateString(),
+            ]);
+
+            ReceiveOrderItem::create([
+                'receive_order_id' => $receiveOrder->id,
+                'purchase_order_item_id' => $purchaseOrderItem->id,
+                'quantity_received' => $quantity,
+            ]);
+        }
+
         test('full flow: create PO, receive items, verify stock incremented', function () {
             // 1. Create product with initial stock
             $product = productWithSupplier(['unit' => 'pcs', 'product_type_id' => 2]);
@@ -1134,7 +1151,6 @@ describe('Stock Creation and Update after Receiving', function () {
             $po = PurchaseOrder::create([
                 'po_number' => 'PO-E2E-001',
                 'supplier_id' => $supplier->id,
-                'location_id' => $location->id,
                 'order_date' => now()->toDateString(),
                 'expected_delivery_date' => now()->addDays(7)->toDateString(),
                 'status' => 'pending',
@@ -1145,7 +1161,6 @@ describe('Stock Creation and Update after Receiving', function () {
                 'product_id' => $product->id,
                 'quantity' => 50,
                 'price' => 25.00,
-                'quantity_received' => 0,
             ]);
 
             expect($po->status)->toBe('pending');
@@ -1160,11 +1175,11 @@ describe('Stock Creation and Update after Receiving', function () {
             );
 
             // 4. Update PO item tracking
-            $poItem->increment('quantity_received', 50);
+            recordReceipt($poItem, 50);
 
             // 5. Update PO status
             $totalOrdered = $po->items->sum('quantity');
-            $totalReceived = $po->items()->sum('quantity_received');
+            $totalReceived = $po->items()->get()->sum('quantity_received');
 
             if ($totalReceived >= $totalOrdered) {
                 $po->update(['status' => 'received']);
@@ -1172,13 +1187,13 @@ describe('Stock Creation and Update after Receiving', function () {
 
             // 6. Assert everything
             $stock->refresh();
-            expect($stock->quantity)->toBe(150.0);
+            expect($stock->quantity)->toEqual(150);
 
             $po->refresh();
             expect($po->status)->toBe('received');
 
             $poItem->refresh();
-            expect($poItem->quantity_received)->toBe(50);
+            expect($poItem->quantity_received)->toEqual(50);
 
             assertDatabaseHas('operations', [
                 'product_id' => $product->id,
@@ -1197,7 +1212,6 @@ describe('Stock Creation and Update after Receiving', function () {
             $po = PurchaseOrder::create([
                 'po_number' => 'PO-E2E-002',
                 'supplier_id' => $supplier->id,
-                'location_id' => $location->id,
                 'order_date' => now()->toDateString(),
                 'status' => 'pending',
             ]);
@@ -1206,26 +1220,25 @@ describe('Stock Creation and Update after Receiving', function () {
                 'product_id' => $product->id,
                 'quantity' => 80,
                 'price' => 15.00,
-                'quantity_received' => 0,
             ]);
 
             // --- Delivery 1: receive 30 of 80 ---
             $this->service->createInboundOperation($product, $stock, 30, 'pcs', "PO #{$po->po_number} delivery 1");
-            $poItem->increment('quantity_received', 30);
+            recordReceipt($poItem, 30);
 
             $po->update(['status' => 'partially_received']);
             $po->refresh();
             $stock->refresh();
 
             expect($po->status)->toBe('partially_received');
-            expect($stock->quantity)->toBe(130.0);
+            expect($stock->quantity)->toEqual(130);
 
             // --- Delivery 2: receive remaining 50 of 80 ---
             $this->service->createInboundOperation($product, $stock, 50, 'pcs', "PO #{$po->po_number} delivery 2");
-            $poItem->increment('quantity_received', 50);
+            recordReceipt($poItem, 50);
 
             $totalOrdered = $po->items->sum('quantity');
-            $totalReceived = $po->items()->sum('quantity_received');
+            $totalReceived = $po->items()->get()->sum('quantity_received');
 
             if ($totalReceived >= $totalOrdered) {
                 $po->update(['status' => 'received']);
@@ -1235,8 +1248,8 @@ describe('Stock Creation and Update after Receiving', function () {
             $stock->refresh();
 
             expect($po->status)->toBe('received');
-            expect($stock->quantity)->toBe(180.0);
-            expect($poItem->fresh()->quantity_received)->toBe(80);
+            expect($stock->quantity)->toEqual(180);
+            expect($poItem->fresh()->quantity_received)->toEqual(80);
 
             // Two inbound operations created
             $inboundOps = Operation::where('product_id', $product->id)
@@ -1257,7 +1270,6 @@ describe('Stock Creation and Update after Receiving', function () {
             $po = PurchaseOrder::create([
                 'po_number' => 'PO-E2E-003',
                 'supplier_id' => $supplier->id,
-                'location_id' => $location->id,
                 'order_date' => now()->toDateString(),
                 'status' => 'pending',
             ]);
@@ -1266,25 +1278,23 @@ describe('Stock Creation and Update after Receiving', function () {
                 'product_id' => $product1->id,
                 'quantity' => 40,
                 'price' => 10.00,
-                'quantity_received' => 0,
             ]);
 
             $poItem2 = $po->items()->create([
                 'product_id' => $product2->id,
                 'quantity' => 60,
                 'price' => 20.00,
-                'quantity_received' => 0,
             ]);
 
             // Receive item 1 fully, item 2 partially
             $this->service->createInboundOperation($product1, $stock1, 40, 'pcs', 'Receive item 1');
-            $poItem1->increment('quantity_received', 40);
+            recordReceipt($poItem1, 40);
 
             $this->service->createInboundOperation($product2, $stock2, 30, 'pcs', 'Receive item 2 partial');
-            $poItem2->increment('quantity_received', 30);
+            recordReceipt($poItem2, 30);
 
             $totalOrdered = $po->items->sum('quantity');
-            $totalReceived = $po->items()->sum('quantity_received');
+            $totalReceived = $po->items()->get()->sum('quantity_received');
 
             if ($totalReceived >= $totalOrdered) {
                 $po->update(['status' => 'received']);
@@ -1297,14 +1307,14 @@ describe('Stock Creation and Update after Receiving', function () {
 
             $stock1->refresh();
             $stock2->refresh();
-            expect($stock1->quantity)->toBe(90.0);
-            expect($stock2->quantity)->toBe(80.0);
+            expect($stock1->quantity)->toEqual(90);
+            expect($stock2->quantity)->toEqual(80);
 
             // Now receive the rest of item 2
             $this->service->createInboundOperation($product2, $stock2, 30, 'pcs', 'Receive item 2 remainder');
-            $poItem2->increment('quantity_received', 30);
+            recordReceipt($poItem2, 30);
 
-            $totalReceived = $po->items()->sum('quantity_received');
+            $totalReceived = $po->items()->get()->sum('quantity_received');
             if ($totalReceived >= $totalOrdered) {
                 $po->update(['status' => 'received']);
             }
@@ -1312,7 +1322,7 @@ describe('Stock Creation and Update after Receiving', function () {
             $po->refresh();
             $stock2->refresh();
             expect($po->status)->toBe('received');
-            expect($stock2->quantity)->toBe(110.0);
+            expect($stock2->quantity)->toEqual(110);
         });
     });
 
@@ -1334,8 +1344,8 @@ describe('Stock Creation and Update after Receiving', function () {
             $stock1->refresh();
             $stock2->refresh();
 
-            expect($stock1->quantity)->toBe(150.0);
-            expect($stock2->quantity)->toBe(100.0); // unchanged
+            expect($stock1->quantity)->toEqual(150);
+            expect($stock2->quantity)->toEqual(100); // unchanged
         });
 
         test('receiving does not affect stock at other locations', function () {
@@ -1352,8 +1362,8 @@ describe('Stock Creation and Update after Receiving', function () {
             $stock1->refresh();
             $stock2->refresh();
 
-            expect($stock1->quantity)->toBe(150.0);
-            expect($stock2->quantity)->toBe(100.0); // unchanged
+            expect($stock1->quantity)->toEqual(150);
+            expect($stock2->quantity)->toEqual(100); // unchanged
         });
 
         test('product total stock aggregates across all locations', function () {
