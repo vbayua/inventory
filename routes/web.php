@@ -50,7 +50,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/{stock}/export/pdf', [StockController::class, 'exportPdf'])->name('stocks.export-pdf');
         Route::put('/{stock}', [StockController::class, 'update'])->name('stocks.update');
         Route::get('/stock-card/{stock}', [StockController::class, 'stockCard'])->name('stocks.stock-card');
-        Route::get('/stock-card/{stock}/export/pdf', [StockController::class, 'exportStockCardPdf'])->name('stocks.stock-card.export-pdf');
+        Route::get('/stock-card/{stock}/export', [StockController::class, 'exportStockCardView'])->name('stocks.stock-card.export');
+        Route::get('/stock-card/{stock}/export/pdf', [StockController::class, 'exportStockCardView'])->name('stocks.stock-card.export-pdf');
         Route::get('/export/stock-card/{stock}', [StockController::class, 'exportStockCard'])->name('stocks.export.stock-card');
     });
 

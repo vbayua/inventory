@@ -5,6 +5,7 @@ use App\Models\Location;
 use App\Models\Operation;
 use App\Models\Stock;
 use Database\Seeders\AuthorizationSeeder;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -79,13 +80,28 @@ it('rejects a period that ends before it starts', function () {
         ->assertSessionHasErrors('to');
 });
 
-it('exports the selected period and scope as pdf', function () {
-    $response = asAdmin()->get(route('stocks.stock-card.export-pdf', [
+it('exports the current view as pdf or spreadsheet', function (string $format, string $scope, string $signature) {
+    $response = asAdmin()->get(route('stocks.stock-card.export', [
         'stock' => $this->warehouseStock,
-        'scope' => 'location',
+        'format' => $format,
+        'scope' => $scope,
         'from' => '2026-01-01',
         'to' => '2026-03-31',
     ]));
 
     $response->assertOk()->assertDownload();
+    $expectedScope = $scope === 'location' ? Str::slug($this->warehouseLocation->name) : 'all';
+
+    expect(file_get_contents($response->baseResponse->getFile()->getPathname()))->toStartWith($signature)
+        ->and($response->headers->get('content-disposition'))->toContain("_{$expectedScope}_")->toContain(".{$format}");
+})->with([
+    'pdf, all locations' => ['pdf', 'all', '%PDF'],
+    'pdf, one location' => ['pdf', 'location', '%PDF'],
+    'xlsx, all locations' => ['xlsx', 'all', 'PK'],
+    'xlsx, one location' => ['xlsx', 'location', 'PK'],
+]);
+
+it('rejects an unknown export format', function () {
+    asAdmin()->get(route('stocks.stock-card.export', ['stock' => $this->warehouseStock, 'format' => 'csv']))
+        ->assertSessionHasErrors('format');
 });

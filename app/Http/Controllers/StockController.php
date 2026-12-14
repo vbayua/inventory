@@ -17,6 +17,7 @@ use App\Service\StockOperationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -244,30 +245,33 @@ class StockController extends Controller
 
     }
 
-    public function exportStockCardPdf(Stock $stock)
+    /**
+     * Downloads the stock card as shown on screen: all locations or this stock line's location,
+     * for a period, as PDF or spreadsheet.
+     */
+    public function exportStockCardView(Request $request, Stock $stock, StockCardService $stockCardService)
     {
-        $range = request()->query('range', 'all');
-        $exportRange = $range ?? 'all';
+        $filters = $request->validate([
+            'format' => ['nullable', 'in:pdf,xlsx'],
+            'scope' => ['nullable', 'in:all,location'],
+            'range' => ['nullable', 'in:all,30d,90d,180d,1y,this_month,this_year'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+        $format = $filters['format'] ?? 'pdf';
+        $atLocation = ($filters['scope'] ?? 'all') === 'location';
 
-        $exportTime = now()->format('Ymd_His');
-
-        if ($exportRange === '30d') {
-            $cutoffDate = now()->subDays(30);
-        } elseif ($exportRange === '90d') {
-            $cutoffDate = now()->subDays(90);
-        } elseif ($exportRange === '180d') {
-            $cutoffDate = now()->subDays(180);
-        } elseif ($exportRange === '1y') {
-            $cutoffDate = now()->subYear();
-        } elseif ($exportRange === 'this_month') {
-            $cutoffDate = now()->startOfMonth();
-        } elseif ($exportRange === 'this_year') {
-            $cutoffDate = now()->startOfYear();
-        } else {
-            $cutoffDate = null; // 'all' range
-        }
-
-        $fileName = 'stock_card_'.$stock->product->sku.'_'.$stock->batch->batch_number.'_'.$exportTime.'.pdf';
+        $cutoffDate = match ($filters['range'] ?? 'all') {
+            '30d' => now()->subDays(30),
+            '90d' => now()->subDays(90),
+            '180d' => now()->subDays(180),
+            '1y' => now()->subYear(),
+            'this_month' => now()->startOfMonth(),
+            'this_year' => now()->startOfYear(),
+            default => null,
+        };
+        $from = isset($filters['from']) ? Carbon::parse($filters['from']) : $cutoffDate;
+        $to = isset($filters['to']) ? Carbon::parse($filters['to']) : null;
 
         $stock->load([
             'product:id,name,sku,product_type_id',
@@ -279,20 +283,20 @@ class StockController extends Controller
             'batch.supplier.partner:id,name',
             'user:id,name']);
 
-        $from = request()->filled('from') ? Carbon::parse(request()->query('from')) : $cutoffDate;
-        $to = request()->filled('to') ? Carbon::parse(request()->query('to')) : null;
-
-        $card = app(StockCardService::class)->build($stock, atLocation: request()->query('scope') === 'location', from: $from, to: $to);
-        $operationsWithBalance = $card['operations'];
+        $card = $stockCardService->build($stock, atLocation: $atLocation, from: $from, to: $to);
 
         $stock->total_locations = Stock::where('product_id', $stock->product_id)
             ->where('batch_id', $stock->batch_id)->distinct('location_id')->count();
 
-        // Data periode
-        $dataPeriode = $from ? $from->format('d/m/Y').' to '.($to ?? now())->format('d/m/Y') : 'All Time';
+        $period = $from ? $from->format('d/m/Y').' to '.($to ?? now())->format('d/m/Y') : 'All Time';
+        $scopeName = $atLocation ? Str::slug($stock->location?->name ?? 'location') : 'all';
+        $fileName = 'stock_card_'.$stock->product->sku.'_'.$stock->batch->batch_number.'_'.$scopeName.'_'.now()->format('Ymd_His').'.'.$format;
 
-        return Excel::download(new StockCardViewAllExport($operationsWithBalance, $stock, $dataPeriode), $fileName, \Maatwebsite\Excel\Excel::MPDF);
-
+        return Excel::download(
+            new StockCardViewAllExport($card['operations'], $stock, $period, $atLocation ? $stock->location?->name : null),
+            $fileName,
+            $format === 'xlsx' ? \Maatwebsite\Excel\Excel::XLSX : \Maatwebsite\Excel\Excel::MPDF,
+        );
     }
 
     public function exportStockCardByLocation(Stock $stock)

@@ -86,6 +86,7 @@ export default function StockCard({
         to: filters.to ?? undefined,
     };
 
+    const scopeLabel = filters.scope === 'location' ? (stock.location?.name ?? 'Lokasi ini') : 'Semua lokasi';
     const periodLabel =
         filters.from || filters.to ? `${formatDate(filters.from) ?? ''} – ${filters.to ? formatDate(filters.to) : 'hari ini'}` : 'Semua waktu';
 
@@ -105,13 +106,16 @@ export default function StockCard({
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>{periodLabel}</DropdownMenuLabel>
+                                <DropdownMenuLabel className="font-normal">
+                                    <span className="block font-medium">{scopeLabel}</span>
+                                    <span className="text-muted-foreground text-xs">{periodLabel}</span>
+                                </DropdownMenuLabel>
                                 <DropdownMenuGroup>
                                     <DropdownMenuItem asChild>
-                                        <a href={route('stocks.stock-card.export-pdf', exportQuery)}>PDF (tampilan ini)</a>
+                                        <a href={route('stocks.stock-card.export', { ...exportQuery, format: 'pdf' })}>PDF</a>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem asChild>
-                                        <a href={route('stocks.export', stock.id)}>Excel ({stock.location?.name ?? 'lokasi ini'})</a>
+                                        <a href={route('stocks.stock-card.export', { ...exportQuery, format: 'xlsx' })}>Excel (.xlsx)</a>
                                     </DropdownMenuItem>
                                 </DropdownMenuGroup>
                             </DropdownMenuContent>

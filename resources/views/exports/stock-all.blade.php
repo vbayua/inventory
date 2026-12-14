@@ -15,8 +15,13 @@
             <td colspan=3 style="font-size: 14px;" valign="middle">: {{$stock->product->sku}}</td>
         </tr>
         <tr height=50 style="border: 1px solid #000000;">
+            @if ($locationName ?? null)
+            <td style="font-size: 14px; font-weight: bold;" valign="middle">Lokasi</td>
+            <td colspan=3 style="font-size: 14px;" valign="middle">: {{ $locationName }}</td>
+            @else
             <td style="font-size: 14px; font-weight: bold;" valign="middle">Jumlah Lokasi</td>
             <td colspan=3 style="font-size: 14px;" valign="middle">: {{$stock->total_locations}}</td>
+            @endif
             <td style="font-size: 14px; font-weight: bold;" valign="middle">No. Batch</td>
             <td colspan=3 style="font-size: 14px;" valign="middle">: {{$stock->batch->batch_number}}</td>
         </tr>
