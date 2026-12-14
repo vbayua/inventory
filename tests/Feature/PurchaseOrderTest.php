@@ -780,6 +780,66 @@ describe('Receiving Purchase Orders', function () {
                 ->assertSessionDoesntHaveErrors('items.0.quantity_received');
         });
 
+        test('generates the receive number from the PO number when left blank', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $poItem = $po->items->first();
+            $payload = [...receivePayload($po, [[$poItem->product_id, 10]]), 'receive_order_number' => null];
+
+            asAdmin()->post(route('purchase-orders.process-receive', $po), $payload)->assertSessionHasNoErrors();
+            asAdmin()->post(route('purchase-orders.process-receive', $po), $payload)->assertSessionHasNoErrors();
+
+            expect(ReceiveOrder::where('purchase_order_id', $po->id)->orderBy('id')->pluck('receive_number')->all())
+                ->toBe(["{$po->po_number}-R1", "{$po->po_number}-R2"]);
+        });
+
+        test('suggests the next free receive number on the receive page', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $po->items->first()->product->productType->update(['default_location_id' => Location::factory()->create()->id]);
+            ReceiveOrder::create([
+                'purchase_order_id' => PurchaseOrder::factory()->create()->id,
+                'receive_number' => "{$po->po_number}-R1",
+                'receive_date' => now()->toDateString(),
+            ]);
+
+            asAdmin()
+                ->get(route('purchase-orders.receive', $po))
+                ->assertInertia(fn (Assert $page) => $page->where('suggestedReceiveNumber', "{$po->po_number}-R2"));
+        });
+
+        test('tells the user how many items wait for QC after receiving', function () {
+            $po = createPersistedPO(itemCount: 2, qty: 50)['po'];
+
+            asAdmin()
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, $po->items->map(fn ($item) => [$item->product_id, 5])->all()))
+                ->assertSessionHas('success', 'Items received. 2 item(s) are waiting for QC inspection.');
+        });
+
+        test('purchase order show includes received quantity and QC status per line', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $poItem = $po->items->first();
+            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 20]]));
+
+            asAdmin()
+                ->get(route('purchase-orders.show', $po))
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('purchaseOrder.items.0.received_quantity', 20)
+                    ->where('purchaseOrder.items.0.receive_order_items.0.qc_inspection.status', 'pending')
+                );
+        });
+
+        test('receive order show includes the QC status of each received item', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$po->items->first()->product_id, 20]]));
+            $receiveOrder = ReceiveOrder::where('purchase_order_id', $po->id)->sole();
+
+            asAdmin()
+                ->get(route('receive-orders.show', $receiveOrder))
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('ReceiveOrders/Show')
+                    ->where('receiveOrder.receive_order_items.0.qc_inspection.status', 'pending')
+                );
+        });
+
         test('full receive updates PO status to received', function () {
             $data = createPersistedPO(itemCount: 2, qty: 50);
             $po = $data['po'];

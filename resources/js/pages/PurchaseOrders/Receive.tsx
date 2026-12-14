@@ -1,18 +1,19 @@
 import ContainerLayout from '@/components/container-layout';
-import PageHeader from '@/components/page-header';
 import InputError from '@/components/input-error';
+import PageHeader from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import SelectCommand from '@/components/ui/select-command';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatQuantity } from '@/lib/format';
 import { BreadcrumbItem } from '@/types';
 import { Location, PurchaseOrder, PurchaseOrderItem } from '@/types/resources';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -41,7 +42,17 @@ const withOutstandingQuantity = (item: PurchaseOrderItem): ReceiveFormItem => ({
     location_id: item.location_id ?? null,
 });
 
-export default function Receive({ purchaseOrder, locations, receiveAll }: { purchaseOrder: PurchaseOrder; locations: Location[]; receiveAll: boolean }) {
+export default function Receive({
+    purchaseOrder,
+    locations,
+    receiveAll,
+    suggestedReceiveNumber,
+}: {
+    purchaseOrder: PurchaseOrder;
+    locations: Location[];
+    receiveAll: boolean;
+    suggestedReceiveNumber: string;
+}) {
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Purchase Orders', href: route('purchase-orders.index') },
         { title: `PO ${purchaseOrder.po_number}`, href: route('purchase-orders.show', purchaseOrder.id) },
@@ -49,14 +60,12 @@ export default function Receive({ purchaseOrder, locations, receiveAll }: { purc
     ];
     const { data, setData, post, processing, errors } = useForm({
         purchase_order_id: purchaseOrder.id,
-        receive_order_number: '',
+        receive_order_number: suggestedReceiveNumber,
         reference_number: '',
         receive_date: format(new Date(), 'yyyy-MM-dd'),
         items: [] as ReceiveFormItem[],
         notes: '',
     });
-
-
 
     const receiveItemsHandler: SubmitEventHandler = (e) => {
         e.preventDefault();
@@ -72,40 +81,47 @@ export default function Receive({ purchaseOrder, locations, receiveAll }: { purc
         }
     }, [receiveAll, purchaseOrder.items, setData]);
 
-    const addItem = (item: PurchaseOrderItem) => {
-        setData('items', [...data.items, withOutstandingQuantity(item)]);
-    }
+    const selectedLine = (item: PurchaseOrderItem) => data.items.find((line) => line.id === item.id);
 
-    const removeItem = (item: PurchaseOrderItem) => {
-        const updatedItems = data.items.filter(i => i.id !== item.id);
-        setData('items', updatedItems);
-    }
-
-    const clearSelectedItems = () => {
-        setData('items', []);
-    }
-
-    const addAllItems = (items: PurchaseOrderItem[]) => {
-        setData('items', items.map(withOutstandingQuantity));
-    }
+    const toggleSelectedItem = (item: PurchaseOrderItem, checked: boolean | string) => {
+        setData('items', checked ? [...data.items, withOutstandingQuantity(item)] : data.items.filter((line) => line.id !== item.id));
+    };
 
     const allReceivableSelected = receivableItems.length > 0 && data.items.length === receivableItems.length;
 
     const toggleAllCheckbox = () => {
-        if (allReceivableSelected) {
-            clearSelectedItems();
-        } else {
-            addAllItems(receivableItems);
-        }
-    }
+        setData('items', allReceivableSelected ? [] : receivableItems.map(withOutstandingQuantity));
+    };
 
-    const toggleSelectedItem = (item: PurchaseOrderItem, checked: boolean | string) => {
-        if (checked) {
-            addItem(item);
-        } else {
-            removeItem(item);
+    const updateLine = (item: PurchaseOrderItem, changes: Partial<ReceiveFormItem>) => {
+        setData((previous) => ({
+            ...previous,
+            items: previous.items.map((line) => (line.id === item.id ? { ...line, ...changes } : line)),
+        }));
+    };
+
+    const lineProblem = (item: PurchaseOrderItem, line: ReceiveFormItem): string | null => {
+        if (!line.quantity_received || line.quantity_received < 1) {
+            return 'Enter at least 1.';
         }
-    }
+
+        if (line.quantity_received > outstandingQuantity(item)) {
+            return `Only ${formatQuantity(outstandingQuantity(item))} left to receive.`;
+        }
+
+        if (!line.location_id) {
+            return 'Choose a location.';
+        }
+
+        return null;
+    };
+
+    const hasLineProblems = (purchaseOrder.items ?? []).some((item) => {
+        const line = selectedLine(item);
+
+        return line !== undefined && lineProblem(item, line) !== null;
+    });
+    const totalUnits = data.items.reduce((total, line) => total + (line.quantity_received || 0), 0);
 
     const [openLocationIndex, setOpenLocationIndex] = useState<number | null>(null);
     const [receiveDatePopoverOpen, setReceiveDatePopoverOpen] = useState(false);
@@ -115,182 +131,226 @@ export default function Receive({ purchaseOrder, locations, receiveAll }: { purc
             <Head title={`Receive Items for PO - ${purchaseOrder.po_number}`} />
             <ContainerLayout>
                 <PageHeader
-                    title="Create Receive Order"
+                    title="Receive Items"
                     description={
                         <>
-                            Enter the quantity of items received for{' '}
+                            Record what arrived for{' '}
                             <Link href={route('purchase-orders.show', purchaseOrder.id)} className="text-foreground font-medium hover:underline">
                                 PO {purchaseOrder.po_number}
                             </Link>
-                            .
+                            {purchaseOrder.supplier?.partner?.name ? ` from ${purchaseOrder.supplier.partner.name}` : ''}. Each line received is sent
+                            to QC inspection.
                         </>
                     }
                 />
-                <div className="space-y-6">
-                    <form onSubmit={receiveItemsHandler}>
-                        <Card className="border-none">
-                            <CardContent>
-                                <div className="mb-4 space-y-2">
-                                    <Label htmlFor="receive_order_number">Receive Order Number</Label>
-                                    <Input
-                                        id="receive_order_number"
-                                        value={data.receive_order_number}
-                                        placeholder="RO-12345"
-                                        onChange={(e) => setData('receive_order_number', e.target.value)}
-                                    />
-                                    <InputError message={errors.receive_order_number} />
-                                </div>
-                                <div className="mb-4 space-y-2">
-                                    <Label htmlFor="reference_number">Reference Number</Label>
-                                    <Input
-                                        id="reference_number"
-                                        value={data.reference_number}
-                                        placeholder="Optional reference number"
-                                        onChange={(e) => setData('reference_number', e.target.value)}
-                                    />
-                                    <InputError message={errors.reference_number} />
-                                </div>
-                                <div className="mb-4 space-y-2">
-                                    <Label htmlFor="receive_date">Receive Date</Label>
-                                    <Popover open={receiveDatePopoverOpen} onOpenChange={setReceiveDatePopoverOpen} defaultOpen={false}>
-                                        <PopoverTrigger asChild>
-                                            <Button variant="outline" className="w-full justify-between">
-                                                {data.receive_date ? formatDate(data.receive_date) : 'Select receive date'}
-                                            </Button>
-                                        </PopoverTrigger>
-                                        <PopoverContent className="w-auto p-0">
-                                            <Calendar
-                                                mode="single"
-                                                selected={data.receive_date ? new Date(`${data.receive_date}T00:00:00`) : undefined}
-                                                onSelect={(date) => {
-                                                    setData('receive_date', date ? format(date, 'yyyy-MM-dd') : '');
-                                                    setReceiveDatePopoverOpen(false);
-                                                }}
-                                                disabled={{ after: new Date() }}
-                                                autoFocus
+                <form onSubmit={receiveItemsHandler} className="space-y-6">
+                    <Card>
+                        <CardContent className="grid gap-4 md:grid-cols-3">
+                            <div className="space-y-2">
+                                <Label htmlFor="receive_order_number">Receive Order Number</Label>
+                                <Input
+                                    id="receive_order_number"
+                                    value={data.receive_order_number}
+                                    placeholder={suggestedReceiveNumber}
+                                    onChange={(e) => setData('receive_order_number', e.target.value)}
+                                />
+                                <p className="text-muted-foreground text-xs">Filled in for you. Leave blank to use {suggestedReceiveNumber}.</p>
+                                <InputError message={errors.receive_order_number} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="reference_number">Supplier DO / Invoice No.</Label>
+                                <Input
+                                    id="reference_number"
+                                    value={data.reference_number}
+                                    placeholder="Optional"
+                                    onChange={(e) => setData('reference_number', e.target.value)}
+                                />
+                                <InputError message={errors.reference_number} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="receive_date">Receive Date</Label>
+                                <Popover open={receiveDatePopoverOpen} onOpenChange={setReceiveDatePopoverOpen}>
+                                    <PopoverTrigger asChild>
+                                        <Button id="receive_date" type="button" variant="outline" className="w-full justify-between font-normal">
+                                            {data.receive_date ? formatDate(data.receive_date) : 'Select receive date'}
+                                            <ChevronDownIcon className="size-4" />
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0">
+                                        <Calendar
+                                            mode="single"
+                                            selected={data.receive_date ? new Date(`${data.receive_date}T00:00:00`) : undefined}
+                                            onSelect={(date) => {
+                                                setData('receive_date', date ? format(date, 'yyyy-MM-dd') : '');
+                                                setReceiveDatePopoverOpen(false);
+                                            }}
+                                            disabled={{ after: new Date() }}
+                                            autoFocus
+                                        />
+                                    </PopoverContent>
+                                </Popover>
+                                <InputError message={errors.receive_date} />
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Items to receive</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-10">
+                                            <Checkbox
+                                                aria-label="Select all items"
+                                                checked={allReceivableSelected}
+                                                disabled={receivableItems.length === 0}
+                                                onCheckedChange={toggleAllCheckbox}
                                             />
-                                        </PopoverContent>
-                                    </Popover>
-                                    <InputError message={errors.receive_date} />
-                                </div>
-                                <div className="mt-6 space-y-6">
-                                    <h2>Item(s) to Receive</h2>
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>
+                                        </TableHead>
+                                        <TableHead>Product</TableHead>
+                                        <TableHead className="text-right">Ordered</TableHead>
+                                        <TableHead className="text-right">Already received</TableHead>
+                                        <TableHead className="text-right">Outstanding</TableHead>
+                                        <TableHead className="w-32">Receive now</TableHead>
+                                        <TableHead>Location</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {purchaseOrder.items?.map((item, index) => {
+                                        const line = selectedLine(item);
+                                        const problem = line ? lineProblem(item, line) : null;
+                                        const lineIndex = data.items.findIndex((selected) => selected.id === item.id);
+
+                                        return (
+                                            <TableRow key={item.id} className={isFullyReceived(item) ? 'text-muted-foreground' : undefined}>
+                                                <TableCell>
                                                     <Checkbox
-                                                        className="border-blue-100"
-                                                        checked={allReceivableSelected}
-                                                        disabled={receivableItems.length === 0}
-                                                        onCheckedChange={toggleAllCheckbox}
+                                                        aria-label={`Receive ${item.product?.name}`}
+                                                        checked={line !== undefined}
+                                                        disabled={isFullyReceived(item)}
+                                                        onCheckedChange={(checked) => toggleSelectedItem(item, checked)}
                                                     />
-                                                </TableHead>
-                                                <TableHead>Product</TableHead>
-                                                <TableHead className="text-center">Order Quantity</TableHead>
-                                                <TableHead className="text-center">Receive Quantity</TableHead>
-                                                <TableHead>Receive Location</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {purchaseOrder.items?.map((item, index) => (
-                                            <TableRow key={item.id} className={isFullyReceived(item) ? 'text-muted-foreground bg-muted/50' : ''}>
-                                                    <TableCell><Checkbox className="border border-blue-100" checked={data.items.some(i => i.id === item.id)} disabled={isFullyReceived(item)} onCheckedChange={(checked) => {
-                                                        toggleSelectedItem(item, checked)
-                                                }} /></TableCell>
-                                                <TableCell className="text-xl">
-                                                    {item.product?.name}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="font-medium">{item.product?.name}</div>
+                                                    <div className="text-muted-foreground text-xs">{item.product?.sku}</div>
                                                     {isFullyReceived(item) && (
-                                                        <Badge variant="secondary" className="ml-2 bg-green-100 text-green-800">
+                                                        <Badge variant="secondary" className="mt-1">
                                                             Fully received
                                                         </Badge>
                                                     )}
                                                 </TableCell>
-                                                <TableCell className="text-xl text-center">{item.quantity}</TableCell>
-                                                <TableCell className="flex justify-center">
-                                                    {data.items.some(i => i.id === item.id) ?
+                                                <TableCell className="text-right tabular-nums">
+                                                    {formatQuantity(item.quantity, item.product?.unit)}
+                                                </TableCell>
+                                                <TableCell className="text-right tabular-nums">
+                                                    {formatQuantity(item.quantity_received ?? 0)}
+                                                </TableCell>
+                                                <TableCell className="text-right font-medium tabular-nums">
+                                                    {formatQuantity(outstandingQuantity(item))}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {line ? (
                                                         <Input
                                                             type="number"
                                                             min={1}
                                                             max={outstandingQuantity(item)}
-                                                            value={data.items.find(i => i.id === item.id)?.quantity_received ?? 0}
-                                                            className="max-w-24 text-xl text-center p-2"
-                                                            onChange={(e) => {
-                                                                const qty = parseInt(e.target.value);
-                                                                setData(prevData => ({
-                                                                    ...prevData,
-                                                                    items: prevData.items.map(i => i.id === item.id ? { ...i, quantity_received: qty } : i)
-                                                                }))
-                                                            }} />
-                                                            : <span className="text-xl">{item.quantity_received ?? 0}</span>}
-
-                                                    <InputError message={errors[`items.${data.items.findIndex((i) => i.id === item.id)}.quantity_received`]} />
+                                                            value={line.quantity_received || ''}
+                                                            aria-invalid={problem !== null}
+                                                            className="text-right"
+                                                            onChange={(e) => updateLine(item, { quantity_received: Number(e.target.value) })}
+                                                        />
+                                                    ) : (
+                                                        <span className="text-muted-foreground">-</span>
+                                                    )}
+                                                    <InputError
+                                                        message={
+                                                            (lineIndex >= 0 && errors[`items.${lineIndex}.quantity_received`]) || problem || undefined
+                                                        }
+                                                    />
                                                 </TableCell>
-                                                    <TableCell>
-                                                        {data.items.find(i => i.id === item.id)
-                                                            ?
-                                                            <Popover open={openLocationIndex === index} onOpenChange={(open) => setOpenLocationIndex(open ? index : null)}>
-                                                                <PopoverTrigger asChild>
-                                                                    <Button
-                                                                        variant="outline"
-                                                                        size="sm"
-                                                                        className="max-w-2xl justify-between text-left"
-                                                                    >
-                                                                        <span>
-                                                                            {data.items.find((i) => i.id === item.id)?.location_id
-                                                                                ? locations.find((l) => l.id === data.items.find((i) => i.id === item.id)?.location_id)?.name
-                                                                                : 'Select Location'}
-                                                                        </span>
-                                                                        <ChevronDownIcon className="size-4" />
-                                                                    </Button>
-                                                                </PopoverTrigger>
-                                                                <PopoverContent className="w-full" align="start">
-                                                                    <SelectCommand
-                                                                        lists={locations}
-                                                                        getId={(l) => l.id}
-                                                                        getKey={(l) => l.id}
-                                                                        renderItem={(l) => {
-                                                                            return (
-                                                                                <p className="flex flex-col items-start gap-0.5">
-                                                                                    {l.name}
-                                                                                    <span className="text-muted-foreground text-xs">
-                                                                                        ({l.warehouse?.name})
-                                                                                    </span>
-                                                                                </p>
-                                                                            );
-                                                                        }}
-                                                                        getSearchValue={(l) => l.name}
-                                                                        onSelect={(l) => {
-                                                                            setData((prevData) => {
-                                                                                const newItems = prevData.items.map((i) =>
-                                                                                    i.id === item.id ? { ...i, location_id: l.id } : i,
-                                                                                );
-                                                                                return {
-                                                                                    ...prevData,
-                                                                                    items: newItems,
-                                                                                };
-                                                                            });
-
-                                                                            setOpenLocationIndex(null);
-                                                                        }}
-                                                                    />
-                                                                </PopoverContent>
-                                                            </Popover>
-                                                            : locations.find((l) => l.id === item.location_id)?.name}
+                                                <TableCell>
+                                                    {line ? (
+                                                        <Popover
+                                                            open={openLocationIndex === index}
+                                                            onOpenChange={(open) => setOpenLocationIndex(open ? index : null)}
+                                                        >
+                                                            <PopoverTrigger asChild>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    className="w-full justify-between font-normal"
+                                                                >
+                                                                    <span>
+                                                                        {locations.find((location) => location.id === line.location_id)?.name ??
+                                                                            'Select location'}
+                                                                    </span>
+                                                                    <ChevronDownIcon className="size-4" />
+                                                                </Button>
+                                                            </PopoverTrigger>
+                                                            <PopoverContent className="w-full" align="start">
+                                                                <SelectCommand
+                                                                    lists={locations}
+                                                                    getId={(location) => location.id}
+                                                                    getKey={(location) => location.id}
+                                                                    renderItem={(location) => (
+                                                                        <p className="flex flex-col items-start gap-0.5">
+                                                                            {location.name}
+                                                                            <span className="text-muted-foreground text-xs">
+                                                                                {location.warehouse?.name}
+                                                                            </span>
+                                                                        </p>
+                                                                    )}
+                                                                    getSearchValue={(location) => location.name}
+                                                                    onSelect={(location) => {
+                                                                        updateLine(item, { location_id: location.id });
+                                                                        setOpenLocationIndex(null);
+                                                                    }}
+                                                                />
+                                                            </PopoverContent>
+                                                        </Popover>
+                                                    ) : (
+                                                        <span className="text-muted-foreground text-sm">
+                                                            {locations.find((location) => location.id === item.location_id)?.name ?? '-'}
+                                                        </span>
+                                                    )}
                                                 </TableCell>
                                             </TableRow>
-                                        ))}
-                                        </TableBody>
-                                </Table>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <div>Selected Items : {data.items.length}</div>
-                        <div className="mt-6 flex justify-end">
-                            <Button disabled={processing}>Receive Items</Button>
-                        </div>
-                    </form>
-                </div>
+                                        );
+                                    })}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardContent className="space-y-2">
+                            <Label htmlFor="notes">Notes</Label>
+                            <Textarea
+                                id="notes"
+                                value={data.notes}
+                                placeholder="Optional, e.g. condition of the delivery"
+                                onChange={(e) => setData('notes', e.target.value)}
+                            />
+                            <InputError message={errors.notes} />
+                        </CardContent>
+                    </Card>
+
+                    <div className="bg-background/95 sticky bottom-0 flex items-center justify-between gap-4 border-t py-4 backdrop-blur">
+                        <p className="text-muted-foreground text-sm">
+                            {data.items.length === 0
+                                ? 'Select the items that arrived.'
+                                : `${data.items.length} item(s), ${formatQuantity(totalUnits)} units in total`}
+                        </p>
+                        <Button type="submit" disabled={processing || data.items.length === 0 || hasLineProblems}>
+                            Receive Items
+                        </Button>
+                    </div>
+                </form>
             </ContainerLayout>
         </AppLayout>
     );

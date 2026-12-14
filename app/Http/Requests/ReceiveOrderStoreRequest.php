@@ -26,7 +26,7 @@ class ReceiveOrderStoreRequest extends FormRequest
     {
         return [
             'purchase_order_id' => 'required|exists:purchase_orders,id',
-            'receive_order_number' => 'required|string|unique:receive_orders,receive_number',
+            'receive_order_number' => 'nullable|string|unique:receive_orders,receive_number',
             'reference_number' => 'nullable|string',
             'receive_date' => 'required|date',
             'notes' => 'nullable|string',

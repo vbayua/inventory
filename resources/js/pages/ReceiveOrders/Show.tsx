@@ -125,6 +125,8 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                                             <TableHead>Product</TableHead>
                                             <TableHead className="text-right">Received Qty</TableHead>
                                             <TableHead>Location</TableHead>
+                                            <TableHead>QC</TableHead>
+                                            <TableHead className="text-right" />
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -137,9 +139,33 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                                                     >
                                                         {item.purchase_order_item?.product?.name}
                                                     </Link>
+                                                    <div className="text-muted-foreground text-xs">{item.purchase_order_item?.product?.sku}</div>
                                                 </TableCell>
-                                                <TableCell className="text-right tabular-nums">{formatQuantity(item.quantity_received)}</TableCell>
+                                                <TableCell className="text-right tabular-nums">
+                                                    {formatQuantity(item.quantity_received, item.purchase_order_item?.product?.unit)}
+                                                </TableCell>
                                                 <TableCell>{item.location?.name ?? '-'}</TableCell>
+                                                <TableCell>
+                                                    {item.qc_inspection ? (
+                                                        <div className="flex flex-wrap gap-1">
+                                                            <StatusBadge domain="qc_inspection" status={item.qc_inspection.status} />
+                                                            {item.qc_inspection.approval && item.qc_inspection.approval.status !== 'pending' && (
+                                                                <StatusBadge domain="qc_approval" status={item.qc_inspection.approval.status} />
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        '-'
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    {item.qc_inspection && (
+                                                        <Button variant="outline" size="sm" asChild>
+                                                            <Link href={route('qc.inspections.show', item.qc_inspection.id)}>
+                                                                {item.qc_inspection.approval?.status === 'approved' ? 'View QC' : 'Inspect'}
+                                                            </Link>
+                                                        </Button>
+                                                    )}
+                                                </TableCell>
                                             </TableRow>
                                         ))}
                                     </TableBody>
@@ -165,35 +191,6 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                                         {supplierAddress}
                                     </DetailField>
                                 </DetailList>
-                            </CardContent>
-                        </Card>
-                        <Card className="md:col-span-3">
-                            <CardHeader>
-                                <CardTitle>QC Inspections</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Inspection</TableHead>
-                                            <TableHead>Status</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {receiveOrder.qc_inspections?.map((inspection) => (
-                                            <TableRow key={inspection.id} className="hover:bg-muted/50">
-                                                <TableCell>
-                                                    <Link href={route('qc.inspections.show', inspection.id)} className="font-medium hover:underline">
-                                                        Inspection #{inspection.id}
-                                                    </Link>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <StatusBadge domain="qc_inspection" status={inspection.status} />
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
                             </CardContent>
                         </Card>
                     </div>

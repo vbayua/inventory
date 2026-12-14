@@ -47,15 +47,14 @@ class ReceiveOrderController extends Controller
             'receiveOrderItems',
             'receiveOrderItems.location:id,name',
             'receiveOrderItems.purchaseOrderItem:id,product_id,quantity',
-            'receiveOrderItems.purchaseOrderItem.product:id,name'
+            'receiveOrderItems.purchaseOrderItem.product:id,name,sku,unit',
+            'receiveOrderItems.qcInspection:id,receive_order_item_id,status',
+            'receiveOrderItems.qcInspection.approval:id,qc_inspection_id,status',
         );
         $receive_order->load(
             'purchaseOrder:id,po_number,status,supplier_id',
             'purchaseOrder.supplier.partner',
             'user:id,name'
-        );
-        $receive_order->load(
-            'qcInspections:id,receive_order_id,status'
         );
 
         return Inertia::render('ReceiveOrders/Show', [

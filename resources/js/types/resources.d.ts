@@ -216,6 +216,9 @@ export interface PurchaseOrderItem {
     updated_at?: string;
     quantity_received?: number;
     receive_order_items_sum_quantity_received?: number;
+    /** Total received across all receive orders, from `withSum` on the PO detail page. */
+    received_quantity?: number | null;
+    receive_order_items?: ReceiveOrderItem[];
 }
 
 export interface PurchaseOrder {

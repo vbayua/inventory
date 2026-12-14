@@ -30,10 +30,10 @@ const breadcrumbs: BreadcrumbItem[] = [
     }
 ];
 
-export default function Create({ suppliers }: { suppliers: Supplier[] }) {
+export default function Create({ suppliers, selectedSupplierId }: { suppliers: Supplier[]; selectedSupplierId?: number | null }) {
     const { data, setData, post, reset, processing, errors } = useForm({
         po_number: '',
-        supplier_id: '',
+        supplier_id: selectedSupplierId ? String(selectedSupplierId) : '',
         order_date: '',
         expected_date: '',
         items: [] as { product_id: number; price: string | number; quantity: number }[],

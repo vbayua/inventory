@@ -19,7 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDate, formatDateTime, formatQuantity } from '@/lib/format';
 import { BreadcrumbItem } from '@/types';
-import { PurchaseOrder, ReceiveOrder } from '@/types/resources';
+import { PurchaseOrder, PurchaseOrderItem, ReceiveOrder } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
 import { CheckIcon, File, FilePenIcon, Mail, MapPin, MoreHorizontalIcon, PenIcon, PhoneCall, User } from 'lucide-react';
 import { useState } from 'react';
@@ -55,6 +55,27 @@ const putStatusChange = (url: string) =>
         );
     });
 
+/** Counts the QC state of every receipt of one PO line, e.g. "1 approved · 2 waiting". */
+const qcSummary = (item: PurchaseOrderItem): string => {
+    const inspections = (item.receive_order_items ?? [])
+        .map((receiveItem) => receiveItem.qc_inspection)
+        .filter((inspection) => inspection !== undefined && inspection !== null);
+
+    if (inspections.length === 0) {
+        return '-';
+    }
+
+    const approved = inspections.filter((inspection) => inspection.approval?.status === 'approved').length;
+    const rejected = inspections.filter((inspection) => inspection.status === 'reject' || inspection.approval?.status === 'rejected').length;
+    const waiting = inspections.length - approved - rejected;
+
+    return [approved > 0 ? `${approved} approved` : null, waiting > 0 ? `${waiting} waiting` : null, rejected > 0 ? `${rejected} rejected` : null]
+        .filter(Boolean)
+        .join(' · ');
+};
+
+const receivedQuantity = (item: PurchaseOrderItem): number => Number(item.received_quantity ?? 0);
+
 export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: PurchaseOrder; receiveOrders: ReceiveOrder[] }) {
     breadcrumbs[1].href = `/purchase-orders/${purchaseOrder.id}`;
     const [purchaseOrderNotes, setPurchaseOrderNotes] = useState(purchaseOrder.notes ?? '');
@@ -88,6 +109,10 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
 
     const orderTotal = purchaseOrder.items?.reduce((total, item) => total + item.quantity * item.price, 0) ?? 0;
 
+    const hasOutstanding = (purchaseOrder.items ?? []).some((item) => receivedQuantity(item) < item.quantity);
+    const canReceive = hasOutstanding && !['cancelled', 'completed'].includes(purchaseOrder.status);
+    const canClose = !['cancelled', 'completed'].includes(purchaseOrder.status);
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`PO - ${purchaseOrder.po_number}`} />
@@ -98,16 +123,12 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                     description={purchaseOrder.supplier?.partner?.name}
                     actions={
                         <ButtonGroup>
-                            <Button variant="outline" size="sm" asChild>
-                                <Link href={route('purchase-orders.receive', { purchase_order: purchaseOrder.id, receive_all: true })}>
-                                    <FilePenIcon />
-                                    Create Receive Order
-                                </Link>
-                            </Button>
-                            {purchaseOrder.status !== 'completed' && (
-                                <Button variant="outline" size="sm" onClick={() => setCloseDialogOpen(true)}>
-                                    <CheckIcon />
-                                    Mark as Complete
+                            {canReceive && (
+                                <Button size="sm" asChild>
+                                    <Link href={route('purchase-orders.receive', { purchase_order: purchaseOrder.id, receive_all: true })}>
+                                        <FilePenIcon />
+                                        Receive Items
+                                    </Link>
                                 </Button>
                             )}
                             <DropdownMenu>
@@ -124,6 +145,12 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                                 Export as PDF
                                             </a>
                                         </DropdownMenuItem>
+                                        {canClose && (
+                                            <DropdownMenuItem onSelect={() => setCloseDialogOpen(true)}>
+                                                <CheckIcon className="mr-2 h-4 w-4" />
+                                                Mark as Complete
+                                            </DropdownMenuItem>
+                                        )}
                                     </DropdownMenuGroup>
                                     {canCancel && (
                                         <>
@@ -171,7 +198,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                     </Card>
 
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-                        <Card className="md:col-span-2">
+                        <Card className="md:col-span-3">
                             <CardHeader>
                                 <CardTitle>Items</CardTitle>
                             </CardHeader>
@@ -181,7 +208,10 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                         <TableRow>
                                             <TableHead>Product</TableHead>
                                             <TableHead className="text-right">Price</TableHead>
-                                            <TableHead className="text-right">Order Qty</TableHead>
+                                            <TableHead className="text-right">Ordered</TableHead>
+                                            <TableHead className="text-right">Received</TableHead>
+                                            <TableHead className="text-right">Outstanding</TableHead>
+                                            <TableHead>QC</TableHead>
                                             <TableHead className="text-right">Subtotal</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -196,6 +226,11 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                                 <TableCell className="text-right tabular-nums">
                                                     {formatQuantity(item.quantity, item.product?.unit)}
                                                 </TableCell>
+                                                <TableCell className="text-right tabular-nums">{formatQuantity(receivedQuantity(item))}</TableCell>
+                                                <TableCell className="text-right font-medium tabular-nums">
+                                                    {formatQuantity(Math.max(item.quantity - receivedQuantity(item), 0))}
+                                                </TableCell>
+                                                <TableCell className="text-muted-foreground text-sm whitespace-nowrap">{qcSummary(item)}</TableCell>
                                                 <TableCell className="text-right tabular-nums">
                                                     {formatCurrency(item.quantity * item.price)}
                                                 </TableCell>
@@ -204,7 +239,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                     </TableBody>
                                     <TableFooter>
                                         <TableRow>
-                                            <TableCell colSpan={3} className="text-right font-semibold">
+                                            <TableCell colSpan={6} className="text-right font-semibold">
                                                 Total
                                             </TableCell>
                                             <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(orderTotal)}</TableCell>
@@ -234,7 +269,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                 </DetailList>
                             </CardContent>
                         </Card>
-                        <div className="col-span-2 space-y-6">
+                        <div className="space-y-6 md:col-span-2">
                             <Card className="h-full">
                                 <CardHeader>
                                     <div className="flex items-center justify-between">

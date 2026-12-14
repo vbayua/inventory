@@ -1,6 +1,11 @@
 <?php
 
+use App\Models\Batch;
+use App\Models\Location;
 use App\Models\Product;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
+use App\Models\Stock;
 use App\Models\Supplier;
 use Database\Seeders\BlankStateSeeder;
 use Illuminate\Support\Facades\DB;
@@ -192,5 +197,30 @@ it('passes the default supplier price to the purchase order form', function () {
     asAdmin()->get('/purchase-orders/create')
         ->assertInertia(fn (Assert $page) => $page
             ->where('suppliers.0.products.0.pivot.price', 25000)
+        );
+});
+
+it('preselects the supplier on the purchase order form', function () {
+    $supplier = productWithSupplier()->suppliers->first();
+
+    asAdmin()->get(route('purchase-orders.create', ['supplier_id' => $supplier->id]))
+        ->assertInertia(fn (Assert $page) => $page->where('selectedSupplierId', $supplier->id));
+});
+
+it('shows stock per location and recent purchases on the product page', function () {
+    $product = productWithSupplier();
+    $location = Location::factory()->create();
+    $batch = Batch::factory()->create(['product_id' => $product->id]);
+    Stock::factory()->create(['product_id' => $product->id, 'batch_id' => $batch->id, 'location_id' => $location->id, 'quantity' => 40]);
+    Stock::factory()->create(['product_id' => $product->id, 'location_id' => $location->id, 'quantity' => 0]);
+    $purchaseOrder = PurchaseOrder::factory()->create(['supplier_id' => $product->suppliers->first()->id]);
+    PurchaseOrderItem::create(['purchase_order_id' => $purchaseOrder->id, 'product_id' => $product->id, 'quantity' => 100, 'price' => 10]);
+
+    asAdmin()->get(route('products.show', $product))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('product.stocks', 1)
+            ->where('product.stocks.0.batch.batch_number', $batch->batch_number)
+            ->where('product.stocks.0.location.name', $location->name)
+            ->where('purchase_history.0.purchase_order.po_number', $purchaseOrder->po_number)
         );
 });

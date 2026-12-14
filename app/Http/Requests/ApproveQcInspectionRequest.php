@@ -23,16 +23,18 @@ class ApproveQcInspectionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'notes'                          => 'nullable|string',
-            'rejection_reason'               => 'nullable|string',
-            'results'                        => 'nullable|array',
+            'notes' => 'nullable|string',
+            'rejection_reason' => 'nullable|string',
+            'results' => 'nullable|array',
             'results.*.qc_checklist_item_id' => 'nullable|exists:qc_checklist_items,id',
-            'results.*.item_name'            => 'required|string|max:255',
-            'results.*.result'               => 'required|in:pass,fail,na',
-            'results.*.notes'                => 'nullable|string',
-            'batch_id'                       => 'nullable|exists:batches,id',
-            'minimum_quantity'               => 'nullable|integer|min:0',
-            'approval_notes'                => 'nullable|string',
+            'results.*.item_name' => 'required|string|max:255',
+            'results.*.result' => 'required|in:pass,fail,na',
+            'results.*.notes' => 'nullable|string',
+            'batch_id' => 'nullable|exists:batches,id',
+            'minimum_quantity' => 'nullable|integer|min:0',
+            'approval_notes' => 'nullable|string',
+            'manufacture_date' => 'nullable|date',
+            'expiry_date' => 'nullable|date|after_or_equal:manufacture_date',
         ];
     }
 }

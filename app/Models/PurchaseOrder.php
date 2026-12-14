@@ -76,4 +76,20 @@ class PurchaseOrder extends Model
 
         return $errors;
     }
+
+    /**
+     * Suggests the next receive number for this order, e.g. "PO-1001-R2". The number is
+     * unique across all receive orders, so a taken number moves on to the next sequence.
+     */
+    public function nextReceiveNumber(): string
+    {
+        $sequence = $this->receive_orders()->count() + 1;
+
+        do {
+            $receiveNumber = "{$this->po_number}-R{$sequence}";
+            $sequence++;
+        } while (ReceiveOrder::where('receive_number', $receiveNumber)->exists());
+
+        return $receiveNumber;
+    }
 }

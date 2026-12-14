@@ -8,13 +8,13 @@ use App\Http\Requests\RejectInspectionRequest;
 use App\Http\Requests\SubmitQcInspectionRequest;
 use App\Http\Requests\UpdateQcInspectionRequest;
 use App\Models\Batch;
-use App\Models\OperationDetail;
 use App\Models\QcApproval;
 use App\Models\QcChecklist;
 use App\Models\QcInspection;
 use App\Models\QcInspectionResult;
 use App\Models\Stock;
 use App\Rules\Permissions\QualityInspectionPermission;
+use App\Service\BatchAssignmentService;
 use App\Service\StockOperationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,7 +34,7 @@ class QcInspectionController extends Controller
             'receiveOrder:id,receive_number,receive_date',
             'receiveOrderItem.purchaseOrderItem.product:id,name,sku',
             'inspector:id,name',
-            'approval:id,status,qc_inspection_id,approved_by,approved_at'
+            'approval:id,status,qc_inspection_id,approved_by,approved_at',
         ])->latest()->get();
 
         return Inertia::render('Qc/Inspections/Index', [
@@ -55,19 +55,28 @@ class QcInspectionController extends Controller
             'inspector:id,name',
             'approver:id,name',
             'approval:id,status,notes,qc_inspection_id,approved_by,approved_at',
-            'approval.approver:id,name'
+            'approval.approver:id,name',
         ];
 
         $inspection->load($relations);
         $availableChecklists = QcChecklist::where('is_active', true)
             ->get(['id', 'name', 'description']);
 
-        $batches = Batch::select(['id', 'batch_number', 'product_id'])->get();
+        $product = $inspection->receiveOrderItem?->purchaseOrderItem?->product;
+
+        $batches = $product
+            ? Batch::where('product_id', $product->id)
+                ->latest('batch_date')
+                ->get(['id', 'batch_number', 'product_id', 'batch_date', 'manufacture_date', 'expiry_date'])
+            : collect();
+
+        $inspection->receiveOrder?->load('purchaseOrder:id,po_number');
 
         return Inertia::render('Qc/Inspections/Show', [
-            'inspection'          => $inspection,
+            'inspection' => $inspection,
             'availableChecklists' => $availableChecklists,
-            'batch'               => $batches
+            'batch' => $batches,
+            'suggestedBatchNumber' => $this->suggestedBatchNumber($inspection),
         ]);
     }
 
@@ -82,15 +91,15 @@ class QcInspectionController extends Controller
 
         $data = $request->validate([
             'qc_checklist_id' => 'nullable|exists:qc_checklists,id',
-            'notes'           => 'nullable|string',
+            'notes' => 'nullable|string',
         ]);
 
         $inspection->update([
-            'status'            => 'checking',
+            'status' => 'checking',
             'inspector_user_id' => Auth::id(),
-            'qc_checklist_id'   => $data['qc_checklist_id'] ?? null,
-            'inspection_date'   => now(),
-            'notes'             => $data['notes'] ?? $inspection->notes,
+            'qc_checklist_id' => $data['qc_checklist_id'] ?? null,
+            'inspection_date' => now(),
+            'notes' => $data['notes'] ?? $inspection->notes,
         ]);
 
         return redirect()->back()->with('success', 'Inspection started.');
@@ -103,15 +112,15 @@ class QcInspectionController extends Controller
      */
     public function submit(SubmitQcInspectionRequest $request, QcInspection $inspection)
     {
-        if (!in_array($inspection->status, ['checking', 'pending'])) {
+        if (! in_array($inspection->status, ['checking', 'pending'])) {
             return redirect()->back()->with('error', 'Inspection already completed.');
         }
 
         // Load what we need to detect product type
         $inspection->load('receiveOrderItem.purchaseOrderItem.product.productType');
-        $item             = $inspection->receiveOrderItem;
-        $productType      = $item?->purchaseOrderItem?->product?->productType;
-        $isRawMaterial    = !$productType || $productType->type_code === 'RMP';
+        $item = $inspection->receiveOrderItem;
+        $productType = $item?->purchaseOrderItem?->product?->productType;
+        $isRawMaterial = ! $productType || $productType->type_code === 'RMP';
         $quantityReceived = (int) ($item?->quantity_received ?? 0);
 
         if ($isRawMaterial) {
@@ -120,7 +129,7 @@ class QcInspectionController extends Controller
             ]);
         } else {
             $request->validate([
-                'quantity_passed'   => "required|integer|min:0|max:{$quantityReceived}",
+                'quantity_passed' => "required|integer|min:0|max:{$quantityReceived}",
                 'quantity_rejected' => "required|integer|min:0|max:{$quantityReceived}",
             ]);
         }
@@ -129,11 +138,11 @@ class QcInspectionController extends Controller
 
         // Resolve status and quantities
         if ($isRawMaterial) {
-            $newStatus        = $data['overall_result'];
-            $quantityPassed   = null;
+            $newStatus = $data['overall_result'];
+            $quantityPassed = null;
             $quantityRejected = null;
         } else {
-            $quantityPassed   = (int) $data['quantity_passed'];
+            $quantityPassed = (int) $data['quantity_passed'];
             $quantityRejected = (int) $data['quantity_rejected'];
 
             if ($quantityPassed + $quantityRejected === 0) {
@@ -159,29 +168,29 @@ class QcInspectionController extends Controller
             }
         }
 
-        DB::transaction(function () use ($inspection, $data, $newStatus, $quantityPassed, $quantityRejected, $isRawMaterial, $item) {
+        DB::transaction(function () use ($inspection, $data, $newStatus, $quantityPassed, $quantityRejected) {
             // Delete previous results if re-submitting
             $inspection->results()->delete();
 
-            if (!empty($data['results'])) {
+            if (! empty($data['results'])) {
                 foreach ($data['results'] as $result) {
                     QcInspectionResult::create([
-                        'qc_inspection_id'     => $inspection->id,
+                        'qc_inspection_id' => $inspection->id,
                         'qc_checklist_item_id' => $result['qc_checklist_item_id'] ?? null,
-                        'item_name'            => $result['item_name'],
-                        'result'               => $result['result'],
-                        'notes'                => $result['notes'] ?? null,
+                        'item_name' => $result['item_name'],
+                        'result' => $result['result'],
+                        'notes' => $result['notes'] ?? null,
                     ]);
                 }
             }
 
             $inspection->update([
-                'status'            => $newStatus,
+                'status' => $newStatus,
                 'inspector_user_id' => Auth::id(),
-                'inspection_date'   => now(),
-                'notes'             => $data['notes'] ?? $inspection->notes,
-                'rejection_reason'  => $data['rejection_reason'] ?? null,
-                'quantity_passed'   => $quantityPassed,
+                'inspection_date' => now(),
+                'notes' => $data['notes'] ?? $inspection->notes,
+                'rejection_reason' => $data['rejection_reason'] ?? null,
+                'quantity_passed' => $quantityPassed,
                 'quantity_rejected' => $quantityRejected,
             ]);
 
@@ -194,15 +203,15 @@ class QcInspectionController extends Controller
 
     public function update(QcInspection $inspection, UpdateQcInspectionRequest $request)
     {
-        if (!in_array($inspection->status, ['pass'])) {
+        if (! in_array($inspection->status, ['pass'])) {
             return redirect()->back()->with('error', 'Inspection already validated.');
         }
 
         // Load what we need to detect product type
         $inspection->load('receiveOrderItem.purchaseOrderItem.product.productType');
-        $item             = $inspection->receiveOrderItem;
-        $productType      = $item?->purchaseOrderItem?->product?->productType;
-        $isRawMaterial    = !$productType || $productType->type_code === 'RMP';
+        $item = $inspection->receiveOrderItem;
+        $productType = $item?->purchaseOrderItem?->product?->productType;
+        $isRawMaterial = ! $productType || $productType->type_code === 'RMP';
         $quantityReceived = (int) ($item?->quantity_received ?? 0);
 
         $data = $request->validated();
@@ -213,19 +222,18 @@ class QcInspectionController extends Controller
             ]);
         } else {
             $request->validate([
-                'quantity_passed'   => "required|integer|min:0|max:{$quantityReceived}",
+                'quantity_passed' => "required|integer|min:0|max:{$quantityReceived}",
                 'quantity_rejected' => "required|integer|min:0|max:{$quantityReceived}",
             ]);
         }
 
-
         // Resolve status and quantities
         if ($isRawMaterial) {
-            $newStatus        = $data['overall_result'];
-            $quantityPassed   = null;
+            $newStatus = $data['overall_result'];
+            $quantityPassed = null;
             $quantityRejected = null;
         } else {
-            $quantityPassed   = (int) $data['quantity_passed'];
+            $quantityPassed = (int) $data['quantity_passed'];
             $quantityRejected = (int) $data['quantity_rejected'];
 
             if ($quantityPassed + $quantityRejected === 0) {
@@ -251,29 +259,29 @@ class QcInspectionController extends Controller
             }
         }
 
-        DB::transaction(function () use ($inspection, $data, $newStatus, $quantityPassed, $quantityRejected, $isRawMaterial, $item) {
+        DB::transaction(function () use ($inspection, $data, $newStatus, $quantityPassed, $quantityRejected) {
             // Delete previous results if re-submitting
             $inspection->results()->delete();
 
-            if (!empty($data['results'])) {
+            if (! empty($data['results'])) {
                 foreach ($data['results'] as $result) {
                     QcInspectionResult::create([
-                        'qc_inspection_id'     => $inspection->id,
+                        'qc_inspection_id' => $inspection->id,
                         'qc_checklist_item_id' => $result['qc_checklist_item_id'] ?? null,
-                        'item_name'            => $result['item_name'],
-                        'result'               => $result['result'],
-                        'notes'                => $result['notes'] ?? null,
+                        'item_name' => $result['item_name'],
+                        'result' => $result['result'],
+                        'notes' => $result['notes'] ?? null,
                     ]);
                 }
             }
 
             $inspection->update([
-                'status'            => $newStatus,
+                'status' => $newStatus,
                 'inspector_user_id' => Auth::id(),
-                'inspection_date'   => now(),
-                'notes'             => $data['notes'] ?? $inspection->notes,
-                'rejection_reason'  => $data['rejection_reason'] ?? null,
-                'quantity_passed'   => $quantityPassed,
+                'inspection_date' => now(),
+                'notes' => $data['notes'] ?? $inspection->notes,
+                'rejection_reason' => $data['rejection_reason'] ?? null,
+                'quantity_passed' => $quantityPassed,
                 'quantity_rejected' => $quantityRejected,
             ]);
 
@@ -311,9 +319,19 @@ class QcInspectionController extends Controller
             'unit' => $unit,
         ]);
 
-        DB::transaction(function () use ($inspection, $stockData, $product, $request) {
+        DB::transaction(function () use ($inspection, $stockData, $product, $request, $supplierId) {
 
             $operationService = app(StockOperationService::class);
+
+            if (! $stockData['batch_id'] && ($request->filled('manufacture_date') || $request->filled('expiry_date'))) {
+                $stockData = $stockData->with(['batch_id' => app(BatchAssignmentService::class)->determineBatch(
+                    product: $product,
+                    operationType: 'inbound',
+                    supplierId: $supplierId,
+                    manufactureDate: $request->input('manufacture_date'),
+                    expiryDate: $request->input('expiry_date'),
+                )]);
+            }
 
             $user = Auth::user();
 
@@ -323,12 +341,12 @@ class QcInspectionController extends Controller
                 $stockData,
                 $stockData['quantity'],
                 $stockData['unit'],
-                "Receive Stock of ". $product->name . " (" . $product->sku .") from " . $inspection->receiveOrder->receive_number . " with QC Inspection Approved " . "by " . $inspection->inspector->name,
+                'Receive Stock of '.$product->name.' ('.$product->sku.') from '.$inspection->receiveOrder->receive_number.' with QC Inspection Approved '.'by '.$inspection->inspector->name,
             );
 
             $inspection->operationContext()->create([
                 'operation_id' => $operation->id,
-                'notes' => "QCID " . $inspection->id . ": Receive Stock of ". $product->name . " (" . $product->sku .") from " . $inspection->receiveOrder->receive_number . " with QC Inspection Approved " . "by " . $inspection->inspector->name,
+                'notes' => 'QCID '.$inspection->id.': Receive Stock of '.$product->name.' ('.$product->sku.') from '.$inspection->receiveOrder->receive_number.' with QC Inspection Approved '.'by '.$inspection->inspector->name,
             ]);
 
             $inspection->approval->updateOrFail([
@@ -346,7 +364,28 @@ class QcInspectionController extends Controller
         });
 
         $this->attemptPurchaseOrderCompletion($inspection);
+
         return redirect()->back()->with('success', 'Inspection approved successfully.');
+    }
+
+    /**
+     * Previews the batch number a new batch would get if this inspection were approved today.
+     * Null once the inspection can no longer be approved.
+     */
+    private function suggestedBatchNumber(QcInspection $inspection): ?string
+    {
+        $purchaseOrderItem = $inspection->receiveOrderItem?->purchaseOrderItem;
+
+        if (! $purchaseOrderItem?->product || ! in_array($inspection->status, ['pass', 'partial_pass'], true) || $inspection->approved_at) {
+            return null;
+        }
+
+        return app(BatchAssignmentService::class)->generateBatchNumber(
+            $purchaseOrderItem->product,
+            $purchaseOrderItem->product->sku,
+            $purchaseOrderItem->purchaseOrder?->supplier_id,
+            now()->toDateString(),
+        );
     }
 
     public function reject(RejectInspectionRequest $request, QcInspection $inspection)
@@ -361,7 +400,6 @@ class QcInspectionController extends Controller
 
         return redirect()->back()->with('success', 'Inspection rejected successfully.');
     }
-
 
     public function approvals(QcInspection $inspection)
     {
@@ -385,20 +423,24 @@ class QcInspectionController extends Controller
         bool $isRawMaterial,
         $item = null
     ): void {
-        $item       = $item ?? $inspection->receiveOrderItem;
+        $item = $item ?? $inspection->receiveOrderItem;
         $locationId = $item?->location_id;
-        $productId  = $item?->purchaseOrderItem?->product_id;
+        $productId = $item?->purchaseOrderItem?->product_id;
         $stockOperationService = app(StockOperationService::class);
 
-        if (!$locationId || !$productId) return;
+        if (! $locationId || ! $productId) {
+            return;
+        }
 
-        if (!$isRawMaterial && $quantityPassed !== null && $quantityRejected !== null) {
+        if (! $isRawMaterial && $quantityPassed !== null && $quantityRejected !== null) {
             $stock = Stock::where('product_id', $productId)
                 ->where('location_id', $locationId)
                 ->whereIn('status', ['pending', 'checking'])
                 ->first();
 
-            if (!$stock) return;
+            if (! $stock) {
+                return;
+            }
 
             switch ($status) {
                 case 'pass':
@@ -427,8 +469,8 @@ class QcInspectionController extends Controller
                     ->where('location_id', $locationId)
                     ->where('status', 'reject')
                     ->update([
-                        'remarks' => 'QC Rejected — Inspection #' . $inspection->id
-                            . ': ' . ($inspection->rejection_reason ?? 'No reason given'),
+                        'remarks' => 'QC Rejected — Inspection #'.$inspection->id
+                            .': '.($inspection->rejection_reason ?? 'No reason given'),
                     ]);
             }
         }
@@ -447,24 +489,31 @@ class QcInspectionController extends Controller
         $inspection->loadMissing('receiveOrder.purchaseOrder.items');
         $purchaseOrder = $inspection->receiveOrder?->purchaseOrder;
 
-        if (!$purchaseOrder) return;
+        if (! $purchaseOrder) {
+            return;
+        }
 
         // Condition 1: all PO items quantity-received
         $allItemsReceived = $purchaseOrder->items->every(
-            fn($i) => $i->status === 'received'
+            fn ($i) => $i->status === 'received'
         );
 
-        if (!$allItemsReceived) return;
+        if (! $allItemsReceived) {
+            return;
+        }
 
         // Condition 2: no pending / checking inspections for this PO
         $hasUnresolved = QcInspection::whereHas('receiveOrder', function ($q) use ($purchaseOrder) {
             $q->where('purchase_order_id', $purchaseOrder->id);
         })->whereIn('status', ['pending', 'checking'])->exists();
 
-        if ($hasUnresolved) return;
+        if ($hasUnresolved) {
+            return;
+        }
 
-        if($inspection->approval->status !== 'approved') return;
-
+        if ($inspection->approval->status !== 'approved') {
+            return;
+        }
 
         // // Condition 3: no rejected inspections
         // $hasRejections = QcInspection::whereHas('receiveOrder', function ($q) use ($purchaseOrder) {
@@ -484,9 +533,10 @@ class QcInspectionController extends Controller
     private function resolveProductAndLocation(QcInspection $inspection): array
     {
         $inspection->loadMissing('receiveOrderItem.purchaseOrderItem');
-        $item       = $inspection->receiveOrderItem;
+        $item = $inspection->receiveOrderItem;
         $locationId = $item?->location_id;
-        $productId  = $item?->purchaseOrderItem?->product_id;
+        $productId = $item?->purchaseOrderItem?->product_id;
+
         return [$productId, $locationId];
     }
 }

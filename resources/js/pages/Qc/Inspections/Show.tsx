@@ -1,17 +1,15 @@
 import ConfirmDialog from '@/components/confirm-dialog';
 import ContainerLayout from '@/components/container-layout';
 import { DetailField, DetailList } from '@/components/detail-field';
+import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
+import InspectionStepper from '@/components/qc/inspection-stepper';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Field, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
@@ -19,6 +17,7 @@ import { formatDate, formatDateTime, formatQuantity } from '@/lib/format';
 import { BreadcrumbItem } from '@/types';
 import { Batch, QcChecklist, QcInspection } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
+import { format } from 'date-fns';
 import { CalendarIcon, CheckCircle2, ClipboardCheck, MapPin, Package, User, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -41,10 +40,15 @@ type OverallResult = 'pass' | 'reject' | 'approved' | '';
 interface Props {
     inspection: QcInspection;
     availableChecklists: QcChecklist[];
+    /** Batches of this inspection's product, newest first. */
     batch: Batch[];
+    /** The number a new batch would get if approved today; null once approval is no longer possible. */
+    suggestedBatchNumber: string | null;
 }
 
-export default function Show({ inspection, availableChecklists, batch }: Props) {
+const NEW_BATCH = 'new';
+
+export default function Show({ inspection, availableChecklists, batch, suggestedBatchNumber }: Props) {
     breadcrumbs[2].href = `/qc/inspections/${inspection.id}`;
     const product = inspection.receive_order_item?.product ?? inspection.receive_order_item?.purchase_order_item?.product;
 
@@ -182,48 +186,40 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
     };
 
     const [approveDialogOpen, setApproveDialogOpen] = useState(false);
-    const [batchPopoverOpen, setBatchPopoverOpen] = useState(false);
-    const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
+    const [selectedBatchId, setSelectedBatchId] = useState<string>(NEW_BATCH);
+    const [manufactureDate, setManufactureDate] = useState('');
+    const [expiryDate, setExpiryDate] = useState('');
     const [minimumQuantity, setMinimumQuantity] = useState<number>(0);
     const [approvalNotes, setApprovalNotes] = useState('');
+    const [approveErrors, setApproveErrors] = useState<Record<string, string>>({});
 
-    const handleApprove = () => {
-        setSubmitProcessing(true);
-        router.post(
-            route('qc.inspections.approve', inspection.id),
-            {
-                ...(isNonRawMaterial
-                    ? {
-                          quantity_passed: quantityPassed,
-                          quantity_rejected: quantityRejected,
-                      }
-                    : {
-                          overall_result: overallResult,
-                      }),
-                rejection_reason: quantityRejected > 0 || overallResult === 'reject' ? rejectionReason : null,
-                notes: submitNotes || null,
-                results: items
-                    .filter((i) => i.item_name.trim() !== '')
-                    .map((i) => ({
-                        qc_checklist_item_id: i.qc_checklist_item_id ?? null,
-                        item_name: i.item_name,
-                        result: i.result || 'na',
-                        notes: i.notes || null,
-                    })),
-                batch_id: selectedBatch?.id,
-                minimum_quantity: minimumQuantity,
-                approval_notes: approvalNotes?.trim() !== '' ? approvalNotes : null,
-            },
-            {
-                onSuccess: () => {},
-                onError: () => {
-                    toast.error('Failed to approve inspection.');
-                    setSubmitProcessing(false);
+    const selectedBatch = batch.find((item) => String(item.id) === selectedBatchId) ?? null;
+    const quantityToStock = isNonRawMaterial ? (inspection.quantity_passed ?? 0) : totalReceived;
+
+    const handleApprove = () =>
+        new Promise<void>((resolve, reject) => {
+            router.post(
+                route('qc.inspections.approve', inspection.id),
+                {
+                    batch_id: selectedBatch?.id ?? null,
+                    manufacture_date: selectedBatch ? null : manufactureDate || null,
+                    expiry_date: selectedBatch ? null : expiryDate || null,
+                    minimum_quantity: minimumQuantity,
+                    approval_notes: approvalNotes.trim() !== '' ? approvalNotes : null,
                 },
-                onFinish: () => setSubmitProcessing(false),
-            },
-        );
-    };
+                {
+                    onSuccess: () => {
+                        setApproveErrors({});
+                        resolve();
+                    },
+                    onError: (errors) => {
+                        setApproveErrors(errors);
+                        toast.error('Failed to approve inspection.');
+                        reject(errors);
+                    },
+                },
+            );
+        });
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -245,6 +241,7 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                     description={product ? `${product.name} (${product.sku})` : undefined}
                 />
                 <div className="space-y-6">
+                    <InspectionStepper inspection={inspection} />
                     <Card>
                         <CardContent>
                             <DetailList>
@@ -256,6 +253,19 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                     ) : (
                                         `#${inspection.receive_order_id}`
                                     )}
+                                </DetailField>
+                                <DetailField label="Purchase Order">
+                                    {inspection.receive_order?.purchase_order ? (
+                                        <Link
+                                            href={route('purchase-orders.show', inspection.receive_order.purchase_order_id)}
+                                            className="hover:underline"
+                                        >
+                                            {inspection.receive_order.purchase_order.po_number}
+                                        </Link>
+                                    ) : null}
+                                </DetailField>
+                                <DetailField label="Receive Date" icon={CalendarIcon}>
+                                    {formatDate(inspection.receive_order?.receive_date)}
                                 </DetailField>
                                 <DetailField label="Product" icon={Package}>
                                     {product?.name}
@@ -667,100 +677,125 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                             {(inspection.status === 'pass' || inspection.status === 'partial_pass') && inspection.approval?.status !== 'approved' && (
                                 <Card>
                                     <CardHeader>
-                                        <CardTitle>Approve QC Form</CardTitle>
-                                        <CardDescription>Assign batch & approve QC</CardDescription>
+                                        <CardTitle>Approve and Put Into Stock</CardTitle>
+                                        <CardDescription>
+                                            {formatQuantity(quantityToStock, product?.unit)} goes into stock at{' '}
+                                            {inspection.receive_order_item?.location?.name ?? 'the receiving location'}.
+                                        </CardDescription>
                                     </CardHeader>
-                                    <CardContent>
-                                        <div>
-                                            <div className="grid grid-cols-1 gap-4">
-                                                <FieldGroup>
-                                                    <Field>
-                                                        <div className="flex items-center gap-1.5">
-                                                            <Popover open={batchPopoverOpen} onOpenChange={setBatchPopoverOpen}>
-                                                                <PopoverTrigger asChild>
-                                                                    <div className="flex items-center gap-2">
-                                                                        <Label>Batch Assignment : </Label>
-                                                                        <Button variant="outline">
-                                                                            {selectedBatch?.batch_number ?? 'Create New Batch'}
-                                                                        </Button>
-                                                                    </div>
-                                                                </PopoverTrigger>
-                                                                <PopoverContent align="start">
-                                                                    <Command>
-                                                                        <CommandInput placeholder="Search batch..." />
-                                                                        <CommandEmpty>No results found.</CommandEmpty>
-                                                                        <CommandList>
-                                                                            <CommandItem
-                                                                                onSelect={() => {
-                                                                                    setSelectedBatch(null);
-                                                                                    setBatchPopoverOpen(false);
-                                                                                }}
-                                                                            >
-                                                                                Create New Batch
-                                                                            </CommandItem>
-                                                                            {batch &&
-                                                                                batch.map(
-                                                                                    (item) =>
-                                                                                        item.product_id === product?.id && (
-                                                                                            <CommandItem
-                                                                                                key={item.id}
-                                                                                                onSelect={() => {
-                                                                                                    setSelectedBatch(item);
-                                                                                                    setBatchPopoverOpen(false);
-                                                                                                }}
-                                                                                            >
-                                                                                                {item.batch_number}
-                                                                                            </CommandItem>
-                                                                                        ),
-                                                                                )}
-                                                                        </CommandList>
-                                                                    </Command>
-                                                                </PopoverContent>
-                                                            </Popover>
-                                                        </div>
-                                                    </Field>
-                                                    {!selectedBatch && (
-                                                        <Field>
-                                                            <Label>Minimum Quantity</Label>
-                                                            <Input
-                                                                id="minimum_quantity"
-                                                                type="number"
-                                                                placeholder="Minimum Quantity"
-                                                                defaultValue={0}
-                                                                onChange={(e) => {
-                                                                    const parsed = parseInt(e.target.value);
-                                                                    setMinimumQuantity(isNaN(parsed) ? 0 : parsed);
-                                                                }}
-                                                            />
-                                                        </Field>
-                                                    )}
-                                                    <Field>
-                                                        <Label>Notes</Label>
-                                                        <Textarea
-                                                            id="approval_notes"
-                                                            placeholder="Approval Notes"
-                                                            value={approvalNotes}
-                                                            onChange={(e) => setApprovalNotes(e.target.value)}
-                                                        />
-                                                    </Field>
-                                                </FieldGroup>
+                                    <CardContent className="space-y-4">
+                                        <div className="grid gap-4 md:grid-cols-2">
+                                            <div className="space-y-2">
+                                                <Label htmlFor="batch_id">Batch</Label>
+                                                <Select value={selectedBatchId} onValueChange={setSelectedBatchId}>
+                                                    <SelectTrigger id="batch_id">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value={NEW_BATCH}>
+                                                            New batch{suggestedBatchNumber ? ` (${suggestedBatchNumber})` : ''}
+                                                        </SelectItem>
+                                                        {batch.map((item) => (
+                                                            <SelectItem key={item.id} value={String(item.id)}>
+                                                                {item.batch_number}
+                                                                <span className="text-muted-foreground ml-1 text-xs">
+                                                                    {item.expiry_date ? `exp. ${formatDate(item.expiry_date)}` : 'no expiry'}
+                                                                </span>
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                                <p className="text-muted-foreground text-xs">
+                                                    {selectedBatch
+                                                        ? 'The passed quantity is added to this existing batch.'
+                                                        : 'The batch number is assigned when you approve.'}
+                                                </p>
+                                                <InputError message={approveErrors.batch_id} />
                                             </div>
-                                            <div className="grid grid-cols-1 justify-items-end gap-4">
-                                                <Separator decorative={true} />
-                                                <Button variant="default" onClick={() => setApproveDialogOpen(true)} disabled={submitProcessing}>
-                                                    Approve QC Result
-                                                </Button>
+                                            {!selectedBatch && (
+                                                <div className="space-y-2">
+                                                    <Label htmlFor="minimum_quantity">Minimum Stock Quantity</Label>
+                                                    <Input
+                                                        id="minimum_quantity"
+                                                        type="number"
+                                                        min={0}
+                                                        value={minimumQuantity}
+                                                        onChange={(e) => setMinimumQuantity(Math.max(0, parseInt(e.target.value) || 0))}
+                                                    />
+                                                    <InputError message={approveErrors.minimum_quantity} />
+                                                </div>
+                                            )}
+                                        </div>
+                                        {!selectedBatch && (
+                                            <div className="grid gap-4 md:grid-cols-2">
+                                                <div className="space-y-2">
+                                                    <Label htmlFor="manufacture_date">Manufacture Date</Label>
+                                                    <Input
+                                                        id="manufacture_date"
+                                                        type="date"
+                                                        value={manufactureDate}
+                                                        max={format(new Date(), 'yyyy-MM-dd')}
+                                                        onChange={(e) => setManufactureDate(e.target.value)}
+                                                    />
+                                                    <InputError message={approveErrors.manufacture_date} />
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <Label htmlFor="expiry_date">Expiry Date</Label>
+                                                    <Input
+                                                        id="expiry_date"
+                                                        type="date"
+                                                        value={expiryDate}
+                                                        min={manufactureDate || undefined}
+                                                        onChange={(e) => setExpiryDate(e.target.value)}
+                                                    />
+                                                    <p className="text-muted-foreground text-xs">
+                                                        Used to pick stock first-expiry-first-out. Left blank, it is worked out from the manufacture
+                                                        date when one is given.
+                                                    </p>
+                                                    <InputError message={approveErrors.expiry_date} />
+                                                </div>
                                             </div>
+                                        )}
+                                        <div className="space-y-2">
+                                            <Label htmlFor="approval_notes">Notes</Label>
+                                            <Textarea
+                                                id="approval_notes"
+                                                placeholder="Optional"
+                                                value={approvalNotes}
+                                                onChange={(e) => setApprovalNotes(e.target.value)}
+                                            />
+                                            <InputError message={approveErrors.approval_notes} />
+                                        </div>
+                                        <div className="flex justify-end border-t pt-4">
+                                            <Button onClick={() => setApproveDialogOpen(true)} disabled={submitProcessing}>
+                                                Approve QC Result
+                                            </Button>
                                         </div>
                                         <ConfirmDialog
                                             open={approveDialogOpen}
                                             onOpenChange={setApproveDialogOpen}
-                                            title={`Assign to batch ${selectedBatch?.batch_number ?? '(new batch)'}?`}
-                                            description="Approving adds the passed quantity to stock. This cannot be undone."
+                                            title="Approve and put into stock?"
+                                            description="This adds the quantity below to stock. It cannot be undone."
                                             confirmLabel="Approve"
-                                            processing={submitProcessing}
                                             onConfirm={handleApprove}
-                                        />
+                                        >
+                                            <DetailList className="sm:grid-cols-2 lg:grid-cols-2">
+                                                <DetailField label="Product">{product?.name}</DetailField>
+                                                <DetailField label="Quantity">{formatQuantity(quantityToStock, product?.unit)}</DetailField>
+                                                <DetailField label="Location">{inspection.receive_order_item?.location?.name}</DetailField>
+                                                <DetailField label="Batch">
+                                                    {selectedBatch?.batch_number ??
+                                                        `New batch${suggestedBatchNumber ? ` ${suggestedBatchNumber}` : ''}`}
+                                                </DetailField>
+                                                <DetailField label="Expiry">
+                                                    {selectedBatch
+                                                        ? formatDate(selectedBatch.expiry_date)
+                                                        : expiryDate
+                                                          ? formatDate(expiryDate)
+                                                          : null}
+                                                </DetailField>
+                                            </DetailList>
+                                        </ConfirmDialog>
                                     </CardContent>
                                 </Card>
                             )}

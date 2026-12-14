@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ReceiveOrderStoreRequest;
 use App\Http\Requests\StorePurchaseOrderRequest;
 use App\Http\Requests\UpdatePurchaseOrderRequest;
-use App\Models\Batch;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
@@ -38,13 +37,14 @@ class PurchaseOrderController extends Controller
         ])->with($permissions);
     }
 
-    public function create()
+    public function create(Request $request)
     {
         $suppliers = Supplier::with('partner:id,name', 'products:id,name,sku')->get();
 
         return Inertia::render('PurchaseOrders/Create', [
             'suppliers' => $suppliers,
             'products' => Product::all(),
+            'selectedSupplierId' => $request->integer('supplier_id') ?: null,
         ]);
     }
 
@@ -64,8 +64,11 @@ class PurchaseOrderController extends Controller
     public function show(PurchaseOrder $purchaseOrder)
     {
         $purchaseOrder->load([
-            'items',
+            'items' => fn ($query) => $query->withSum('receiveOrderItems as received_quantity', 'quantity_received'),
             'items.product:id,name,sku,unit',
+            'items.receiveOrderItems:id,purchase_order_item_id,quantity_received',
+            'items.receiveOrderItems.qcInspection:id,receive_order_item_id,status',
+            'items.receiveOrderItems.qcInspection.approval:id,qc_inspection_id,status',
             'supplier:id,partner_id,phone_number,email,address',
             'supplier.partner:id,name,phone_number,email,address',
             'user:id,name',
@@ -111,15 +114,11 @@ class PurchaseOrderController extends Controller
             $item->location_id = $item->product->productType->defaultLocation->id;
         }
 
-        // Filter batches based on the product IDs in the purchase order items
-        $productIds = $purchaseOrder->items->pluck('product_id')->unique();
-        $batches = Batch::whereIn('product_id', $productIds)->with('product')->get(['id', 'product_id', 'batch_number', 'expiry_date']);
-
         return Inertia::render('PurchaseOrders/Receive', [
             'purchaseOrder' => $purchaseOrder,
             'locations' => Location::with('warehouse:id,name')->get(),
-            'batches' => $batches,
             'receiveAll' => $receiveAll,
+            'suggestedReceiveNumber' => $purchaseOrder->nextReceiveNumber(),
         ]);
     }
 
@@ -141,7 +140,7 @@ class PurchaseOrderController extends Controller
             }
 
             $newReceiveOrder = $purchaseOrder->receive_orders()->create([
-                'receive_number' => $receiveOrder['receive_order_number'],
+                'receive_number' => $receiveOrder['receive_order_number'] ?? $purchaseOrder->nextReceiveNumber(),
                 'reference_number' => $receiveOrder['reference_number'] ?? null,
                 'receive_date' => Carbon::parse($receiveOrder['receive_date']),
                 'notes' => $receiveOrder['notes'] ?? null,
@@ -204,7 +203,10 @@ class PurchaseOrderController extends Controller
 
         DB::commit();
 
-        return redirect()->route('receive-orders.show', $newReceiveOrder)->with('success', 'Items received successfully.');
+        $inspectionCount = $newReceiveOrder->qcInspections()->count();
+
+        return redirect()->route('receive-orders.show', $newReceiveOrder)
+            ->with('success', "Items received. {$inspectionCount} item(s) are waiting for QC inspection.");
     }
 
     public function closePurchaseOrder(PurchaseOrder $purchaseOrder): RedirectResponse

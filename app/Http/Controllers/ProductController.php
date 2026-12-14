@@ -10,6 +10,7 @@ use App\Models\Location;
 use App\Models\Partner;
 use App\Models\Product;
 use App\Models\ProductType;
+use App\Models\PurchaseOrderItem;
 use App\Models\Supplier;
 use App\Models\Unit;
 use App\Models\Warehouse;
@@ -140,17 +141,29 @@ class ProductController extends Controller
         $product->load([
             'suppliers:id,partner_id',
             'suppliers.partner:id,name',
+            'productType:id,name,type_code',
+            'stocks' => fn ($query) => $query->where('quantity', '>', 0),
+            'stocks.batch:id,batch_number,expiry_date',
+            'stocks.location:id,name,warehouse_id',
+            'stocks.location.warehouse:id,name',
         ]);
-        $product->load('stocks');
 
-        $totalStock = $product->getAllStockQty();
-        $suppliers = $product->suppliers;
+        $purchaseHistory = PurchaseOrderItem::where('product_id', $product->id)
+            ->with([
+                'purchaseOrder:id,po_number,status,order_date,supplier_id',
+                'purchaseOrder.supplier:id,partner_id',
+                'purchaseOrder.supplier.partner:id,name',
+            ])
+            ->withSum('receiveOrderItems as received_quantity', 'quantity_received')
+            ->latest()
+            ->limit(5)
+            ->get();
 
-        // Product
         return Inertia::render('Products/Show', [
             'product' => $product,
-            'suppliers' => $suppliers,
-            'total_stock_qty' => $totalStock,
+            'suppliers' => $product->suppliers,
+            'total_stock_qty' => $product->getAllStockQty(),
+            'purchase_history' => $purchaseHistory,
         ]);
     }
 
