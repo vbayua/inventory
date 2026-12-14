@@ -7,7 +7,7 @@ export const columns: ColumnDef<ReceiveOrder>[] = [
     {
         accessorKey: 'receive_number',
         header: ({ column }) => {
-            return <DataTableColumnHeader column={column} title="Receive Order Number" />;
+            return <DataTableColumnHeader column={column} title="No. Penerimaan" />;
         },
         cell: ({ cell }) => {
             return <>{cell.getValue() as string}</>;
@@ -17,7 +17,7 @@ export const columns: ColumnDef<ReceiveOrder>[] = [
         id: 'purchase_order',
         accessorFn: (row) => row.purchase_order?.po_number,
         header: ({ column }) => {
-            return <DataTableColumnHeader column={column} title="PO Number" />;
+            return <DataTableColumnHeader column={column} title="No. PO" />;
         },
         cell: ({ cell }) => {
             return cell.getValue() as string;
@@ -27,7 +27,7 @@ export const columns: ColumnDef<ReceiveOrder>[] = [
         id: 'supplier',
         accessorFn: (row) => row.purchase_order?.supplier?.partner?.name,
         header: ({ column }) => {
-            return <DataTableColumnHeader column={column} title="Supplier" />;
+            return <DataTableColumnHeader column={column} title="Pemasok" />;
         },
         cell: ({ cell }) => {
             return <>{cell.getValue() as string}</>;
@@ -37,7 +37,7 @@ export const columns: ColumnDef<ReceiveOrder>[] = [
         id: 'receive_date',
         accessorFn: (row) => row.receive_date,
         header: ({ column }) => {
-            return <DataTableColumnHeader column={column} title="Received Date" />;
+            return <DataTableColumnHeader column={column} title="Tanggal Terima" />;
         },
         cell: ({ cell }) => formatDate(cell.getValue() as string),
         filterFn: (row, id, value) => {

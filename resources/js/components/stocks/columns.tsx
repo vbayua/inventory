@@ -23,7 +23,7 @@ export const columns: ColumnDef<Stock>[] = [
     {
         id: 'product_sku',
         accessorFn: (row) => row.product?.sku,
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Product" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Produk" />,
         filterFn: (row, id, value) => {
             if (!value) return true;
             const cell = row.getValue<string | undefined>(id);
@@ -39,7 +39,7 @@ export const columns: ColumnDef<Stock>[] = [
     {
         id: 'batch_number',
         accessorFn: (row) => row.batch?.batch_number ?? '-',
-        header: 'No.Batch',
+        header: 'No. Batch',
         filterFn: (row, id, value) => {
             if (!value) return true;
             const cell = row.getValue<string | undefined>(id);
@@ -50,19 +50,19 @@ export const columns: ColumnDef<Stock>[] = [
     {
         id: 'expiry_date',
         accessorFn: (row) => row.batch?.expiry_date ?? '9999-12-31',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Expiry" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Kedaluwarsa" />,
         cell: ({ row }) => <ExpiryBadge date={row.original.batch?.expiry_date} className="text-sm" />,
     },
     {
         id: 'product_name',
         accessorFn: (row) => row.product?.name,
-        header: 'Nama',
+        header: 'Nama Produk',
         cell: ({ row }) => row.original.product?.name ?? '-',
     },
     {
         id: 'product_type',
         accessorFn: (row) => row.product?.product_type?.type_code,
-        header: 'Jenis Product',
+        header: 'Jenis Produk',
         cell: ({ row }) => row.original.product?.product_type?.type_code ?? '-',
     },
     {
@@ -115,7 +115,7 @@ export const columns: ColumnDef<Stock>[] = [
         id: 'supplier_name',
         accessorKey: 'Supplier',
         accessorFn: (row) => row.batch?.supplier?.partner?.name ?? '-',
-        header: 'Supplier',
+        header: 'Pemasok',
         meta: { filterVariant: 'select' },
         cell: ({ row }) => row.original.batch?.supplier?.partner?.name ?? '-',
     },
@@ -135,7 +135,7 @@ export const columns: ColumnDef<Stock>[] = [
     {
         id: 'updated_at',
         accessorKey: 'updated_at',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Last Updated" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Terakhir Diubah" />,
         cell: ({ row }) => formatDateTime(row.original.updated_at),
         // Enable filtering by a date range passed in the column filter value
         filterFn: (row, id, value) => {

@@ -55,9 +55,9 @@ export default function StockCard({
     filters: StockCardFilters;
 }) {
     const breadcrumbs: BreadcrumbItem[] = [
-        { title: 'Stocks', href: route('stocks.index') },
-        { title: [stock.product?.name, stock.batch?.batch_number].filter(Boolean).join(' - ') || 'Stock', href: route('stocks.show', stock.id) },
-        { title: 'Stock Card', href: route('stocks.stock-card', stock.id) },
+        { title: 'Stok', href: route('stocks.index') },
+        { title: [stock.product?.name, stock.batch?.batch_number].filter(Boolean).join(' - ') || 'Stok', href: route('stocks.show', stock.id) },
+        { title: 'Kartu Stok', href: route('stocks.stock-card', stock.id) },
     ];
 
     const [rangeOpen, setRangeOpen] = useState(false);
@@ -87,31 +87,31 @@ export default function StockCard({
     };
 
     const periodLabel =
-        filters.from || filters.to ? `${formatDate(filters.from) ?? ''} – ${filters.to ? formatDate(filters.to) : 'today'}` : 'All time';
+        filters.from || filters.to ? `${formatDate(filters.from) ?? ''} – ${filters.to ? formatDate(filters.to) : 'hari ini'}` : 'Semua waktu';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Stock Card" />
+            <Head title="Kartu Stok" />
             <ContainerLayout>
                 <PageHeader
-                    title={`Stock Card${stock.batch?.batch_number ? ` | ${stock.batch.batch_number}` : ''}`}
+                    title={`Kartu Stok${stock.batch?.batch_number ? ` | ${stock.batch.batch_number}` : ''}`}
                     description={stock.product?.name}
                     actions={
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button variant="secondary" size="sm">
                                     <Download className="mr-2 h-4 w-4" />
-                                    Export
+                                    Ekspor
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuLabel>{periodLabel}</DropdownMenuLabel>
                                 <DropdownMenuGroup>
                                     <DropdownMenuItem asChild>
-                                        <a href={route('stocks.stock-card.export-pdf', exportQuery)}>PDF (this view)</a>
+                                        <a href={route('stocks.stock-card.export-pdf', exportQuery)}>PDF (tampilan ini)</a>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem asChild>
-                                        <a href={route('stocks.export', stock.id)}>Excel ({stock.location?.name ?? 'this location'})</a>
+                                        <a href={route('stocks.export', stock.id)}>Excel ({stock.location?.name ?? 'lokasi ini'})</a>
                                     </DropdownMenuItem>
                                 </DropdownMenuGroup>
                             </DropdownMenuContent>
@@ -122,7 +122,7 @@ export default function StockCard({
                 <Card className="mb-6">
                     <CardContent className="space-y-6">
                         <DetailList className="lg:grid-cols-3">
-                            <DetailField label="Nama Product">
+                            <DetailField label="Nama Produk">
                                 <Link
                                     href={route('products.show', { id: stock.product_id })}
                                     className="inline-flex items-center gap-1 hover:underline"
@@ -137,7 +137,7 @@ export default function StockCard({
                                     <ExpiryBadge date={stock.batch.expiry_date} className="text-muted-foreground block text-xs font-normal" />
                                 )}
                             </DetailField>
-                            <DetailField label="Supplier">
+                            <DetailField label="Pemasok">
                                 {stock.batch?.supplier_id && (
                                     <Link
                                         href={route('supplier.show', { id: stock.batch.supplier_id })}
@@ -156,13 +156,13 @@ export default function StockCard({
                                 size="sm"
                                 value={filters.scope}
                                 onValueChange={(value) => value && applyFilters({ scope: value as StockCardFilters['scope'] })}
-                                aria-label="Stock card scope"
+                                aria-label="Cakupan kartu stok"
                             >
                                 <ToggleGroupItem value="all" className="px-3">
-                                    All locations ({total_locations})
+                                    Semua lokasi ({total_locations})
                                 </ToggleGroupItem>
                                 <ToggleGroupItem value="location" className="px-3">
-                                    {stock.location?.name ?? 'This location'} only
+                                    Hanya {stock.location?.name ?? 'lokasi ini'}
                                 </ToggleGroupItem>
                             </ToggleGroup>
                             <Popover open={rangeOpen} onOpenChange={setRangeOpen}>
@@ -184,7 +184,7 @@ export default function StockCard({
                                                 applyFilters({ from: null, to: null });
                                             }}
                                         >
-                                            All time
+                                            Semua waktu
                                         </Button>
                                         <Button
                                             size="sm"
@@ -197,7 +197,7 @@ export default function StockCard({
                                                 });
                                             }}
                                         >
-                                            Apply
+                                            Terapkan
                                         </Button>
                                     </div>
                                 </PopoverContent>
@@ -205,10 +205,10 @@ export default function StockCard({
                         </div>
                         <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
                             {[
-                                { label: 'Opening balance', value: summary.opening_balance },
-                                { label: 'In', value: summary.total_in, className: 'text-green-700' },
-                                { label: 'Out', value: summary.total_out, className: 'text-red-700' },
-                                { label: 'Closing balance', value: summary.closing_balance },
+                                { label: 'Saldo awal', value: summary.opening_balance },
+                                { label: 'Masuk', value: summary.total_in, className: 'text-green-700' },
+                                { label: 'Keluar', value: summary.total_out, className: 'text-red-700' },
+                                { label: 'Saldo akhir', value: summary.closing_balance },
                             ].map((item) => (
                                 <div key={item.label} className="bg-muted/40 rounded-md p-3">
                                     <dt className="text-muted-foreground text-xs">{item.label}</dt>

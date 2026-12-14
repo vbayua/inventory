@@ -35,7 +35,14 @@ export default function InboundSection({ form, warehouses }: { form: any; wareho
                 errors={errors}
             />
 
-            <QuantityUnitInput clearErrors={form.clearErrors} data={data} setData={setData} units={filteredUnits} errors={errors} currentStock={currentStock} />
+            <QuantityUnitInput
+                clearErrors={form.clearErrors}
+                data={data}
+                setData={setData}
+                units={filteredUnits}
+                errors={errors}
+                currentStock={currentStock}
+            />
         </>
     );
 }

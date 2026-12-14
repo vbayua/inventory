@@ -59,18 +59,18 @@ export default function ProductStockSummary({ stocks, onSelectProduct }: { stock
         <Table>
             <TableHeader>
                 <TableRow>
-                    <TableHead>Product</TableHead>
+                    <TableHead>Produk</TableHead>
                     <TableHead className="text-right">Total Qty</TableHead>
-                    <TableHead className="text-right">Batches</TableHead>
-                    <TableHead className="text-right">Locations</TableHead>
-                    <TableHead>First Expiry</TableHead>
+                    <TableHead className="text-right">Batch</TableHead>
+                    <TableHead className="text-right">Lokasi</TableHead>
+                    <TableHead>Kedaluwarsa Terdekat</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
                 {products.length === 0 ? (
                     <TableRow>
                         <TableCell colSpan={5} className="h-24 text-center">
-                            No results.
+                            Tidak ada data.
                         </TableCell>
                     </TableRow>
                 ) : (

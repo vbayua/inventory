@@ -37,7 +37,7 @@ import { Icon } from './ui/icon';
 
 const productNavItems: NavItem[] = [
     {
-        title: 'Product Master',
+        title: 'Master Produk',
         href: 'products.index',
         icon: Box,
         uri: 'products',
@@ -52,7 +52,7 @@ const productNavItems: NavItem[] = [
         permission: 'category',
     },
     {
-        title: 'Data Unit',
+        title: 'Data Satuan',
         href: 'units.index',
         icon: Cog,
         uri: 'units',
@@ -69,7 +69,7 @@ const productNavItems: NavItem[] = [
 
 const productionNavItems: NavItem[] = [
     {
-        title: 'Production Plan',
+        title: 'Rencana Produksi',
         href: 'production.index',
         icon: Cog,
         uri: 'production',
@@ -81,7 +81,7 @@ const productionNavItems: NavItem[] = [
         icon: Cog,
         uri: 'bom',
         permission: 'bom',
-    }
+    },
 ];
 
 const warehouseNavItems: NavItem[] = [
@@ -103,7 +103,7 @@ const warehouseNavItems: NavItem[] = [
 
 const stockNavItems: NavItem[] = [
     {
-        title: 'Stock List',
+        title: 'Daftar Stok',
         href: 'stocks.index',
         icon: ChartBar,
         uri: 'stocks',
@@ -117,14 +117,14 @@ const stockNavItems: NavItem[] = [
         permission: 'batch',
     },
     {
-        title: 'Operasi Stock',
+        title: 'Operasi Stok',
         href: 'operations.index',
         icon: Cog,
         uri: 'operations',
         permission: 'operation',
     },
     {
-        title: 'Adjustment Stock',
+        title: 'Penyesuaian Stok',
         href: 'stock-adjustments.index',
         icon: CheckCheck,
         uri: 'stock-adjustments',
@@ -141,7 +141,7 @@ const supplierNavItem: NavItem[] = [
         permission: 'partner',
     },
     {
-        title: 'Approved Supplier List',
+        title: 'Daftar Pemasok Disetujui',
         href: 'supplier.index',
         icon: Building,
         uri: 'suppliers',
@@ -151,14 +151,14 @@ const supplierNavItem: NavItem[] = [
 
 const qcNavItems: NavItem[] = [
     {
-        title: 'QC Inspections',
+        title: 'Inspeksi QC',
         href: 'qc.inspections.index',
         icon: ClipboardCheck,
         uri: 'qc/inspections',
         permission: 'qc_inspection',
     },
     {
-        title: 'QC Checklists',
+        title: 'Checklist QC',
         href: 'qc.checklists.index',
         icon: ClipboardList,
         uri: 'qc/checklists',
@@ -168,14 +168,14 @@ const qcNavItems: NavItem[] = [
 
 const purchaseOrderNavItems: NavItem[] = [
     {
-        title: 'Purchase Orders',
+        title: 'Purchase Order (PO)',
         href: 'purchase-orders.index',
         icon: Box,
         uri: 'purchase-orders',
         permission: 'purchase_order',
     },
     {
-        title: 'Receive Orders',
+        title: 'Penerimaan Barang',
         href: 'receive-orders.index',
         icon: Box,
         uri: 'receive-orders',
@@ -186,34 +186,34 @@ const purchaseOrderNavItems: NavItem[] = [
 /** Ordered by the procurement flow: buy, inspect, stock, produce, then master data. */
 const mainNavItems: NavItem[] = [
     {
-        title: 'Dashboard',
+        title: 'Dasbor',
         href: 'dashboard',
         icon: ChartBar,
         uri: 'dashboard',
     },
     {
-        title: 'Purchasing',
+        title: 'Pembelian',
         href: 'purchase-orders.index',
         icon: Box,
         items: purchaseOrderNavItems,
         uri: 'purchase-orders',
     },
     {
-        title: 'Quality Control',
+        title: 'Quality Control (QC)',
         href: 'qc.inspections.index',
         icon: ShieldCheck,
         items: qcNavItems,
         uri: 'qc_inspection',
     },
     {
-        title: 'Data Stock',
+        title: 'Data Stok',
         href: 'stocks.index',
         icon: ChartBar,
         items: stockNavItems,
         uri: 'stock',
     },
     {
-        title: 'Production',
+        title: 'Produksi',
         href: 'production',
         icon: Cog,
         items: productionNavItems,
@@ -227,7 +227,7 @@ const mainNavItems: NavItem[] = [
         uri: 'product',
     },
     {
-        title: 'Data Supplier',
+        title: 'Data Pemasok',
         href: 'suppliers.index',
         icon: Building,
         items: supplierNavItem,
@@ -248,7 +248,7 @@ export function AppSidebar() {
     const viewPermissions = page.props.auth?.viewPermissions ?? {};
     const canView = (permission?: string): boolean => {
         return permission == undefined || viewPermissions[permission] === true;
-    }
+    };
     const currentUri = typeof page.props.uri === 'string' ? page.props.uri : null;
     const isActive = (uri?: string): boolean => isUriActive(currentUri, uri);
     const anySubItemIsActive = (items: NavItem[]): boolean => items.some((subItem) => isActive(subItem.uri));
@@ -272,10 +272,8 @@ export function AppSidebar() {
 
             <SidebarContent className="gap-0 pr-4">
                 {mainNavItems.map((item) => {
-                    const visibleSubItems = item.items?.filter((subItem) =>
-                           canView(subItem.permission),
-                       );
-                    return(
+                    const visibleSubItems = item.items?.filter((subItem) => canView(subItem.permission));
+                    return (
                         <SidebarMenu key={item.uri} className="">
                             {visibleSubItems && visibleSubItems.length > 0 && (
                                 <Collapsible
@@ -285,51 +283,58 @@ export function AppSidebar() {
                                     defaultOpen={anySubItemIsActive(visibleSubItems)}
                                 >
                                     <SidebarGroup className="px-0">
-                                    <SidebarGroupLabel asChild className="group/label text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
-                                        <CollapsibleTrigger>
-                                            <div className="flex items-center font-bold">
-                                                <span className="flex-auto">{item.icon && <Icon iconNode={item.icon} className="mr-2 w-4" />}</span>
-                                                {item.title}
-                                                {item.uri === 'qc_inspection' && qcNeedsActionCount > 0 && (
-                                                    <span className="bg-primary text-primary-foreground ml-2 rounded-full px-1.5 text-xs font-medium tabular-nums">
-                                                        {qcNeedsActionCount}
+                                        <SidebarGroupLabel
+                                            asChild
+                                            className="group/label text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                                        >
+                                            <CollapsibleTrigger>
+                                                <div className="flex items-center font-bold">
+                                                    <span className="flex-auto">
+                                                        {item.icon && <Icon iconNode={item.icon} className="mr-2 w-4" />}
                                                     </span>
-                                                )}
-                                            </div>
-                                            <ChevronUp className="ml-auto transition-transform duration-200 ease-in-out group-data-[state=open]/collapsible:rotate-180" />
-                                        </CollapsibleTrigger>
-                                    </SidebarGroupLabel>
+                                                    {item.title}
+                                                    {item.uri === 'qc_inspection' && qcNeedsActionCount > 0 && (
+                                                        <span className="bg-primary text-primary-foreground ml-2 rounded-full px-1.5 text-xs font-medium tabular-nums">
+                                                            {qcNeedsActionCount}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <ChevronUp className="ml-auto transition-transform duration-200 ease-in-out group-data-[state=open]/collapsible:rotate-180" />
+                                            </CollapsibleTrigger>
+                                        </SidebarGroupLabel>
                                         <CollapsibleContent>
-                                            <SidebarGroupContent className="mt-2 space-y-2 ml-4 border-l-3">
-                                            {visibleSubItems.map((subItem) => (
-                                                <SidebarMenuItem
-                                                    key={subItem.uri}
-                                                    className="pr-4 pl-1.5"
-                                                >
-                                                    <SidebarMenuButton asChild isActive={isActive(subItem.uri)}>
-                                                            <Link href={route(subItem.href)} className='flex-auto text-xs' prefetch={false}>
+                                            <SidebarGroupContent className="mt-2 ml-4 space-y-2 border-l-3">
+                                                {visibleSubItems.map((subItem) => (
+                                                    <SidebarMenuItem key={subItem.uri} className="pr-4 pl-1.5">
+                                                        <SidebarMenuButton asChild isActive={isActive(subItem.uri)}>
+                                                            <Link href={route(subItem.href)} className="flex-auto text-xs" prefetch={false}>
                                                                 {subItem.title}
                                                             </Link>
-                                                    </SidebarMenuButton>
-                                                    {badgeFor(subItem.uri) > 0 && (
-                                                        <SidebarMenuBadge aria-label={`${badgeFor(subItem.uri)} need action`}>{badgeFor(subItem.uri)}</SidebarMenuBadge>
-                                                    )}
-                                                </SidebarMenuItem>
-                                            ))}
+                                                        </SidebarMenuButton>
+                                                        {badgeFor(subItem.uri) > 0 && (
+                                                            <SidebarMenuBadge aria-label={`${badgeFor(subItem.uri)} perlu tindakan`}>
+                                                                {badgeFor(subItem.uri)}
+                                                            </SidebarMenuBadge>
+                                                        )}
+                                                    </SidebarMenuItem>
+                                                ))}
                                             </SidebarGroupContent>
-
                                         </CollapsibleContent>
                                     </SidebarGroup>
                                 </Collapsible>
                             )}
 
-                            {item.items === undefined && canView(item.permission) &&  <SidebarMenuItem>
-                                <SidebarMenuButton asChild isActive={isActive(item.uri)}>
-                                    <Link href={route(item.href)} prefetch={false}>{item.title}</Link>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>}
+                            {item.items === undefined && canView(item.permission) && (
+                                <SidebarMenuItem>
+                                    <SidebarMenuButton asChild isActive={isActive(item.uri)}>
+                                        <Link href={route(item.href)} prefetch={false}>
+                                            {item.title}
+                                        </Link>
+                                    </SidebarMenuButton>
+                                </SidebarMenuItem>
+                            )}
                         </SidebarMenu>
-                    )
+                    );
                 })}
             </SidebarContent>
 

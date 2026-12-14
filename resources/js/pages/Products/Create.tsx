@@ -19,11 +19,11 @@ import { toast } from 'sonner';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Products',
+        title: 'Produk',
         href: '/products',
     },
     {
-        title: 'Create New Product',
+        title: 'Produk Baru',
         href: '/products/create',
     },
 ];
@@ -157,7 +157,7 @@ export default function Create({
             },
             onError: (errors) => {
                 const count = Object.keys(errors).length;
-                toast.error(`Please fix ${count} field${count === 1 ? '' : 's'}.`, { id: 'product-create-errors' });
+                toast.error(`Perbaiki ${count} kolom yang salah.`, { id: 'product-create-errors' });
             },
         });
     };
@@ -180,20 +180,20 @@ export default function Create({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Register New Product" />
+            <Head title="Daftarkan Produk Baru" />
             <ContainerFormLayout>
-                <PageHeader title="Register New Product" description="Fields marked * are required." />
+                <PageHeader title="Daftarkan Produk Baru" description="Kolom bertanda * wajib diisi." />
 
                 <form onSubmit={createProductHandler} className="space-y-6">
                     <Card>
                         <CardHeader>
-                            <CardTitle>Identity</CardTitle>
-                            <CardDescription>What the product is and how it is counted.</CardDescription>
+                            <CardTitle>Identitas</CardTitle>
+                            <CardDescription>Jenis produk dan satuan hitungnya.</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <div className="grid gap-2">
                                 <Label htmlFor="product_type">
-                                    Jenis/Tipe Produk <span className="text-red-500">*</span>
+                                    Jenis Produk <span className="text-red-500">*</span>
                                 </Label>
                                 <Select
                                     onValueChange={(value) => {
@@ -204,7 +204,7 @@ export default function Create({
                                     required
                                 >
                                     <SelectTrigger id="product_type" className="w-full">
-                                        <SelectValue placeholder="Pilih jenis / tipe produk" />
+                                        <SelectValue placeholder="Pilih jenis produk" />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {product_types.map((type) => (
@@ -233,12 +233,12 @@ export default function Create({
                                 </div>
                                 {productIsRawMaterial && (
                                     <div className="grid gap-2">
-                                        <Label htmlFor="scientific_name">Scientific Name (INCI name)</Label>
+                                        <Label htmlFor="scientific_name">Nama INCI</Label>
                                         <Input
                                             id="scientific_name"
                                             value={data.scientific_name}
                                             onChange={(e) => setData('scientific_name', e.target.value)}
-                                            placeholder="Inci Name Produk"
+                                            placeholder="Nama INCI produk"
                                         />
                                         <InputError message={errors.scientific_name} />
                                     </div>
@@ -254,21 +254,21 @@ export default function Create({
                                             id="sku"
                                             value={data.sku}
                                             onChange={(e) => setData('sku', e.target.value)}
-                                            placeholder="Item Code"
+                                            placeholder="Kode Item"
                                             required
                                         />
                                         <Tooltip>
                                             <TooltipTrigger asChild>
                                                 <span tabIndex={data.product_type_id ? -1 : 0}>
                                                     <Button type="button" variant="secondary" onClick={generateSku} disabled={!data.product_type_id}>
-                                                        Generate
+                                                        Buat Kode
                                                     </Button>
                                                 </span>
                                             </TooltipTrigger>
                                             <TooltipContent>
                                                 {data.product_type_id
-                                                    ? 'Fill in a code that starts with the type code.'
-                                                    : 'Choose a product type first.'}
+                                                    ? 'Isi kode yang diawali kode jenis produk.'
+                                                    : 'Pilih jenis produk terlebih dahulu.'}
                                             </TooltipContent>
                                         </Tooltip>
                                     </div>
@@ -276,7 +276,7 @@ export default function Create({
                                 </div>
                                 <div className="grid gap-2">
                                     <Label htmlFor="unit">
-                                        Unit <span className="text-red-500">*</span>
+                                        Satuan <span className="text-red-500">*</span>
                                     </Label>
                                     <Popover open={unitPopover} onOpenChange={setUnitPopover}>
                                         <PopoverTrigger asChild>
@@ -286,14 +286,14 @@ export default function Create({
                                                 variant="outline"
                                                 className={cn('w-full justify-between font-normal', !data.unit && 'text-muted-foreground')}
                                             >
-                                                {data.unit ? data.unit : 'Pilih Satuan (pcs, ml, gr, etc)'}
+                                                {data.unit ? data.unit : 'Pilih satuan (pcs, ml, gr, dll.)'}
                                             </Button>
                                         </PopoverTrigger>
                                         <PopoverContent className="w-full p-0" align="start">
                                             <SelectCommand
                                                 lists={units}
                                                 getId={(item) => String(item.name)}
-                                                placeholder="Pilih Satuan"
+                                                placeholder="Pilih satuan"
                                                 getLabel={(item) => String(item.name)}
                                                 onSelect={(item) => {
                                                     setData('unit', item.name ?? '');
@@ -310,23 +310,23 @@ export default function Create({
 
                     <Card>
                         <CardHeader>
-                            <CardTitle>Sourcing</CardTitle>
-                            <CardDescription>All optional. A supplier is needed to order the product or add initial stock.</CardDescription>
+                            <CardTitle>Sumber</CardTitle>
+                            <CardDescription>Semua opsional. Pemasok diperlukan untuk memesan produk atau menambah stok awal.</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <div className="grid gap-2">
-                                <Label htmlFor="brand_name">Brand Produk</Label>
+                                <Label htmlFor="brand_name">Nama Brand</Label>
                                 <Input
                                     id="brand_name"
                                     value={data.brand_name}
                                     onChange={(e) => setData('brand_name', e.target.value)}
-                                    placeholder="Optional, e.g. the product's trade name"
+                                    placeholder="Opsional, mis. nama dagang produk"
                                 />
                                 <InputError message={errors.brand_name} />
                             </div>
                             <div className="grid gap-4 md:grid-cols-2">
                                 <div className="grid gap-2">
-                                    <Label htmlFor="supplier">Supplier (Pemasok)</Label>
+                                    <Label htmlFor="supplier">Pemasok</Label>
                                     <Popover open={supplierPopover} onOpenChange={setSupplierPopover}>
                                         <PopoverTrigger asChild>
                                             <Button
@@ -335,7 +335,7 @@ export default function Create({
                                                 variant="outline"
                                                 className={cn('w-full justify-between font-normal', !data.supplier_id && 'text-muted-foreground')}
                                             >
-                                                {data.supplier_id ? selectedSupplier?.partner?.name : 'Pilih supplier'}
+                                                {data.supplier_id ? selectedSupplier?.partner?.name : 'Pilih pemasok'}
                                             </Button>
                                         </PopoverTrigger>
                                         <PopoverContent className="w-full p-0" align="start">
@@ -361,13 +361,13 @@ export default function Create({
                                                 setData((previous) => ({ ...previous, supplier_id: '', with_begin_stock: false }));
                                             }}
                                         >
-                                            Clear supplier
+                                            Hapus pemasok
                                         </Button>
                                     )}
                                     <InputError message={errors.supplier_id} />
                                 </div>
                                 <div className="grid gap-2">
-                                    <Label htmlFor="manufacturer_name">Manufacturer (Pabrik Pembuat)</Label>
+                                    <Label htmlFor="manufacturer_name">Pabrikan</Label>
                                     <Popover open={manufacturePopover} onOpenChange={setManufacturePopover}>
                                         <PopoverTrigger asChild>
                                             <Button
@@ -379,7 +379,7 @@ export default function Create({
                                                     !data.manufacturer_name && 'text-muted-foreground',
                                                 )}
                                             >
-                                                {data.manufacturer_name ? data.manufacturer_name : 'Pilih manufacturer'}
+                                                {data.manufacturer_name ? data.manufacturer_name : 'Pilih pabrikan'}
                                             </Button>
                                         </PopoverTrigger>
                                         <PopoverContent className="w-full p-0" align="start">
@@ -401,7 +401,7 @@ export default function Create({
                                             className="h-auto justify-start p-0"
                                             onClick={() => setData('manufacturer_name', '')}
                                         >
-                                            Clear manufacturer
+                                            Hapus pabrikan
                                         </Button>
                                     )}
                                     <InputError message={errors.manufacturer_name} />
@@ -433,12 +433,12 @@ export default function Create({
                                 />
                                 <div className="space-y-1.5">
                                     <CardTitle>
-                                        <Label htmlFor="with_begin_stock">Tambah Product Dengan Stock Awal</Label>
+                                        <Label htmlFor="with_begin_stock">Tambah Produk dengan Stok Awal</Label>
                                     </CardTitle>
                                     <CardDescription>
                                         {data.supplier_id
-                                            ? 'Record stock you already hold, from the selected supplier.'
-                                            : 'Choose a supplier first to add initial stock.'}
+                                            ? 'Catat stok yang sudah ada, dari pemasok yang dipilih.'
+                                            : 'Pilih pemasok terlebih dahulu untuk menambah stok awal.'}
                                     </CardDescription>
                                     <InputError message={errors.with_begin_stock} />
                                 </div>
@@ -492,7 +492,7 @@ export default function Create({
                                 <div className="grid gap-4 md:grid-cols-2">
                                     <div className="grid gap-2">
                                         <Label htmlFor="quantity">
-                                            Jumlah Stok Awal (Initial Quantity) <span className="text-red-500">*</span>
+                                            Jumlah Stok Awal <span className="text-red-500">*</span>
                                         </Label>
                                         <Input
                                             id="quantity"
@@ -504,7 +504,7 @@ export default function Create({
                                         <InputError message={errors.quantity} />
                                     </div>
                                     <div className="grid gap-2">
-                                        <Label htmlFor="minimum_quantity">Minimum Stock Quantity</Label>
+                                        <Label htmlFor="minimum_quantity">Stok Minimum</Label>
                                         <Input
                                             id="minimum_quantity"
                                             type="number"
@@ -517,7 +517,7 @@ export default function Create({
                                 </div>
                                 <div className="grid gap-4 md:grid-cols-2">
                                     <div className="grid gap-2">
-                                        <Label htmlFor="container_capacity">Container Capacity</Label>
+                                        <Label htmlFor="container_capacity">Kapasitas Kemasan</Label>
                                         <Input
                                             id="container_capacity"
                                             type="number"
@@ -528,7 +528,7 @@ export default function Create({
                                         <InputError message={errors.container_capacity} />
                                     </div>
                                     <div className="grid gap-2">
-                                        <Label htmlFor="container_unit">Container Unit</Label>
+                                        <Label htmlFor="container_unit">Satuan Kemasan</Label>
                                         <Popover open={containerUnitPopover} onOpenChange={setContainerUnitPopover}>
                                             <PopoverTrigger asChild>
                                                 <Button
@@ -540,7 +540,7 @@ export default function Create({
                                                         !data.container_unit && 'text-muted-foreground',
                                                     )}
                                                 >
-                                                    {data.container_unit ? data.container_unit : 'Pilih unit kapasitas container'}
+                                                    {data.container_unit ? data.container_unit : 'Pilih satuan kemasan'}
                                                 </Button>
                                             </PopoverTrigger>
                                             <PopoverContent className="w-full p-0" align="start">
@@ -564,14 +564,14 @@ export default function Create({
                     <div className="flex items-center justify-between gap-4">
                         <div className="flex items-center gap-2">
                             <Checkbox id="enable_product" checked={data.is_active} onCheckedChange={(checked) => setData('is_active', !!checked)} />
-                            <Label htmlFor="enable_product">Enable Product</Label>
+                            <Label htmlFor="enable_product">Produk Aktif</Label>
                         </div>
                         <div className="flex gap-2">
                             <Button type="button" variant="outline" asChild>
-                                <Link href={route('products.index')}>Cancel</Link>
+                                <Link href={route('products.index')}>Batal</Link>
                             </Button>
                             <Button type="submit" disabled={processing}>
-                                Create Product
+                                Simpan Produk
                             </Button>
                         </div>
                     </div>

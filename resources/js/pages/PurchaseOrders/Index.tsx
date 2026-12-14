@@ -4,15 +4,15 @@ import { columns } from '@/components/purchase-orders/columns';
 import { DataTable } from '@/components/purchase-orders/data-table';
 import AppLayout from '@/layouts/app-layout';
 
+import { Button } from '@/components/ui/button';
 import { SharedData, type BreadcrumbItem } from '@/types';
 import { PurchaseOrder } from '@/types/resources';
-import { Button } from '@/components/ui/button';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { PlusIcon } from 'lucide-react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Purchase Orders',
+        title: 'Purchase Order (PO)',
         href: '/purchase-orders',
     },
 ];
@@ -21,24 +21,29 @@ export default function Index({ purchaseOrders }: { purchaseOrders: PurchaseOrde
     const { permissions } = usePage<SharedData>().props;
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Purchase Orders" />
+            <Head title="Purchase Order (PO)" />
             <ContainerLayout className="p-0">
                 <PageHeader
-                    title="Purchase Orders"
-                    description="Orders placed with suppliers and how much has been received."
+                    title="Purchase Order (PO)"
+                    description="Pesanan ke pemasok dan jumlah yang sudah diterima."
                     actions={
                         permissions.create && (
                             <Button asChild>
                                 <Link href={route('purchase-orders.create')}>
                                     <PlusIcon />
-                                    Create Purchase Order
+                                    Buat PO
                                 </Link>
                             </Button>
                         )
                     }
                 />
                 <div>
-                    <DataTable columns={columns} data={purchaseOrders} clientSide={true} onRowClick={(item) => router.visit(`/purchase-orders/${item.id}`)} />
+                    <DataTable
+                        columns={columns}
+                        data={purchaseOrders}
+                        clientSide={true}
+                        onRowClick={(item) => router.visit(`/purchase-orders/${item.id}`)}
+                    />
                 </div>
             </ContainerLayout>
         </AppLayout>

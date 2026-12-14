@@ -46,7 +46,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                     <DataTableFacetedFilter column={productTypeColumn} title="Jenis Produk" options={productTypeFilterOptions} />
                 )}
                 {categoriesColumn?.columns.length !== 0 && categoriesFilterOptions && (
-                    <DataTableFacetedFilter column={categoriesColumn} title="Category" options={categoriesFilterOptions} />
+                    <DataTableFacetedFilter column={categoriesColumn} title="Kategori" options={categoriesFilterOptions} />
                 )}
                 {isFiltered && (
                     <Button
@@ -57,7 +57,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                         }}
                         className="h-8 px-2 lg:px-3"
                     >
-                        Reset
+                        Atur Ulang
                         <X />
                     </Button>
                 )}

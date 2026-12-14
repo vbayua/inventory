@@ -42,12 +42,12 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
         : [];
 
     const products: Options[] = [
-        { label: 'All', value: '' },
+        { label: 'Semua', value: '' },
         ...productColumn, // Assuming warehouse names are similar to location names
     ];
 
     const locations: Options[] = [
-        { label: 'All', value: '' },
+        { label: 'Semua', value: '' },
         ...(table.getColumn('location_name')
             ? Array.from(table.getColumn('location_name')!.getFacetedUniqueValues().keys()).map((value: string) => ({
                   label: value,
@@ -63,14 +63,14 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
           }))
         : [];
 
-    const productTypes: Options[] = [{ label: 'All', value: '' }, ...productTypeColumn];
+    const productTypes: Options[] = [{ label: 'Semua', value: '' }, ...productTypeColumn];
 
     const status: Options[] = [
-        { label: 'All', value: '' },
-        { label: 'Available', value: 'available' },
-        { label: 'Low Stock', value: 'low_stock' },
-        { label: 'Out of Stock', value: 'out_of_stock' },
-        { label: 'Reserved', value: 'reserved' },
+        { label: 'Semua', value: '' },
+        { label: 'Tersedia', value: 'available' },
+        { label: 'Stok Menipis', value: 'low_stock' },
+        { label: 'Stok Habis', value: 'out_of_stock' },
+        { label: 'Dipesan', value: 'reserved' },
     ];
 
     const quickDateTemplate = [
@@ -106,10 +106,10 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                 <ButtonGroup className={filterOpen ? 'flex' : 'hidden'}>
                     <Button variant={'outline'} size={'sm'} onClick={() => setFilterOpen(false)} type="button" className="hover:bg-red-500"><XIcon /></Button>
                     {table.getColumn('product_type') && (
-                        <DataTableFacetedFilter column={table.getColumn('product_type')} title="Type" options={productTypes} />
+                        <DataTableFacetedFilter column={table.getColumn('product_type')} title="Jenis" options={productTypes} />
                     )}
                     {table.getColumn('status') && <DataTableFacetedFilter column={table.getColumn('status')} title="Status" options={status} />}
-                    {table.getColumn('location_name') && <DataTableFacetedFilter column={table.getColumn('location_name')} title="Location" options={locations} />}
+                    {table.getColumn('location_name') && <DataTableFacetedFilter column={table.getColumn('location_name')} title="Lokasi" options={locations} />}
                 </ButtonGroup>
                 <Field>
                     <ButtonGroup>
@@ -138,7 +138,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                                                     format(dateRange.from, 'LLL dd, y')
                                                 )
                                             ) : (
-                                                <span>Last Update Range</span>
+                                                <span>Rentang Terakhir Diubah</span>
                                             )}
                                         </Button>
                                     </PopoverTrigger>
@@ -152,7 +152,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button variant="outline" size="sm">
-                                        Quick Date
+                                        Tanggal Cepat
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent className="w-auto p-0" align="start">
@@ -210,7 +210,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                         }}
                         className="h-8 px-2 lg:px-3"
                     >
-                        Reset Filters
+                        Atur Ulang Filter
                         <X />
                     </Button>
                 )}

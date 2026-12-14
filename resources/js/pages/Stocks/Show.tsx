@@ -34,17 +34,17 @@ import { toast } from 'sonner';
 
 /** Operations offered as one-click buttons; each opens the operation form for this stock line. */
 const quickOperations = [
-    { type: 'inbound', label: 'Stock In', icon: ArrowDown },
-    { type: 'outbound', label: 'Stock Out', icon: ArrowUp },
-    { type: 'transfer', label: 'Transfer', icon: ArrowDownUp },
-    { type: 'return', label: 'Return', icon: Undo2 },
+    { type: 'inbound', label: 'Stok Masuk', icon: ArrowDown },
+    { type: 'outbound', label: 'Stok Keluar', icon: ArrowUp },
+    { type: 'transfer', label: 'Pindah Stok', icon: ArrowDownUp },
+    { type: 'return', label: 'Retur', icon: Undo2 },
 ] as const;
 
 const exportRanges = [
-    { value: 'all', label: 'All' },
-    { value: '90d', label: '90 Days' },
-    { value: '180d', label: '180 Days' },
-    { value: '1y', label: '1 Year' },
+    { value: 'all', label: 'Semua' },
+    { value: '90d', label: '90 Hari' },
+    { value: '180d', label: '180 Hari' },
+    { value: '1y', label: '1 Tahun' },
 ] as const;
 
 function OperationsSkeleton() {
@@ -60,11 +60,11 @@ function OperationsSkeleton() {
 export default function Show({ stock, operations }: { stock: Stock; operations?: Operation[] }) {
     const breadcrumbs: BreadcrumbItem[] = [
         {
-            title: 'Stock Index',
+            title: 'Daftar Stok',
             href: '/stocks',
         },
         {
-            title: [stock?.product?.name, stock?.batch?.batch_number].filter(Boolean).join(' - ') || 'Stock',
+            title: [stock?.product?.name, stock?.batch?.batch_number].filter(Boolean).join(' - ') || 'Stok',
             href: `/stocks/${stock?.id}`,
         },
     ];
@@ -84,7 +84,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                     setShowEditDialog(false);
                 },
                 onError: () => {
-                    toast.error('Failed to update minimum quantity.');
+                    toast.error('Gagal mengubah stok minimum.');
                 },
             },
         );
@@ -92,7 +92,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
     const operationConfig = {
         inbound: {
             id: 'inbound',
-            label: 'IN',
+            label: 'MASUK',
             color: 'bg-green-200 text-green-800',
             variant: 'default' as const,
             icon: ArrowDown,
@@ -100,7 +100,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
         },
         outbound: {
             id: 'outbound',
-            label: 'OUT',
+            label: 'KELUAR',
             color: 'bg-red-200 text-red-800',
             variant: 'secondary' as const,
             icon: ArrowUp,
@@ -108,7 +108,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
         },
         initial: {
             id: 'initial',
-            label: 'IN',
+            label: 'MASUK',
             color: 'bg-purple-200 text-purple-800',
             variant: 'secondary' as const,
             icon: ArrowDown,
@@ -123,14 +123,14 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
         },
         transfer: {
             id: 'transfer',
-            label: 'Transfer',
+            label: 'Pindah Stok',
             color: 'bg-indigo-100 text-indigo-800',
             variant: 'default' as const,
             icon: LogIn,
         },
         transfer_in: {
             id: 'transfer_in',
-            label: 'TRANSFER IN',
+            label: 'PINDAH MASUK',
             color: 'bg-teal-100 text-teal-800',
             variant: 'default' as const,
             icon: ArrowDownUp,
@@ -138,7 +138,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
         },
         transfer_out: {
             id: 'transfer_out',
-            label: 'TRANSFER OUT',
+            label: 'PINDAH KELUAR',
             color: 'bg-indigo-100 text-indigo-800',
             variant: 'default' as const,
             icon: ArrowDownUp,
@@ -146,7 +146,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
         },
         return: {
             id: 'return',
-            label: 'RETURN',
+            label: 'RETUR',
             color: 'bg-cyan-100 text-cyan-800',
             variant: 'default' as const,
             icon: ArrowDown,
@@ -169,10 +169,10 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
     const recentOperations = (operations ?? []).slice(0, 5);
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={`${stock?.product?.name ?? 'Stock'}${stock?.batch?.batch_number ? ` - ${stock.batch.batch_number}` : ''}`} />
+            <Head title={`${stock?.product?.name ?? 'Stok'}${stock?.batch?.batch_number ? ` - ${stock.batch.batch_number}` : ''}`} />
             <ContainerLayout>
                 <PageHeader
-                    title={stock?.product?.name ?? 'Stock'}
+                    title={stock?.product?.name ?? 'Stok'}
                     badge={<StatusBadge domain="stock" status={stockStatus} />}
                     description={[
                         stock?.batch?.batch_number && `Batch ${stock.batch.batch_number}`,
@@ -183,7 +183,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                         .join(' · ')}
                     actions={
                         <>
-                            <ButtonGroup aria-label="Stock operations">
+                            <ButtonGroup aria-label="Operasi stok">
                                 {quickOperations.map((operation) => (
                                     <Button key={operation.type} variant="outline" size="sm" asChild>
                                         <Link href={route('operations.create', { stock_id: stock.id, operation_type: operation.type })}>
@@ -196,24 +196,24 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                             <Button variant="outline" size="sm" asChild>
                                 <Link href={route('stocks.stock-card', { stock: stock.id })}>
                                     <BookOpen />
-                                    Stock Card
+                                    Kartu Stok
                                 </Link>
                             </Button>
                             <DropdownMenu modal={false}>
                                 <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" size="sm" aria-label="More actions">
+                                    <Button variant="outline" size="sm" aria-label="Aksi lainnya">
                                         <MoreHorizontal />
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                     <DropdownMenuGroup>
-                                        <DropdownMenuItem onSelect={() => setShowEditDialog(true)}>Edit Minimum Qty</DropdownMenuItem>
-                                        <DropdownMenuItem onSelect={() => setShowAdjustDialog(true)}>Adjust Stock</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => setShowEditDialog(true)}>Ubah Stok Minimum</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => setShowAdjustDialog(true)}>Penyesuaian Stok</DropdownMenuItem>
                                     </DropdownMenuGroup>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuLabel className="flex items-center gap-2">
                                         <Download className="h-4 w-4" />
-                                        Export PDF
+                                        Ekspor PDF
                                     </DropdownMenuLabel>
                                     <DropdownMenuGroup>
                                         {exportRanges.map((range) => (
@@ -230,12 +230,12 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                 <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
                     <DialogContent>
                         <DialogHeader>
-                            <DialogTitle>Edit Stock</DialogTitle>
-                            <DialogDescription>Edit stock details here.</DialogDescription>
+                            <DialogTitle>Ubah Stok</DialogTitle>
+                            <DialogDescription>Ubah detail stok di sini.</DialogDescription>
                         </DialogHeader>
                         <FieldGroup>
                             <Field>
-                                <FieldLabel>Minimum Quantity</FieldLabel>
+                                <FieldLabel>Stok Minimum</FieldLabel>
                                 <Input
                                     name="minimum_quantity"
                                     type="number"
@@ -249,17 +249,17 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                         </FieldGroup>
                         <DialogFooter>
                             <DialogClose asChild>
-                                <Button variant="secondary">Cancel</Button>
+                                <Button variant="secondary">Batal</Button>
                             </DialogClose>
-                            <Button onClick={handleMinimumQuantityUpdate}>Save Changes</Button>
+                            <Button onClick={handleMinimumQuantityUpdate}>Simpan Perubahan</Button>
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
                 <Dialog open={showAdjustDialog} onOpenChange={setShowAdjustDialog}>
                     <DialogContent>
                         <DialogHeader>
-                            <DialogTitle>Adjust Stock</DialogTitle>
-                            <DialogDescription>Adjust stock quantity here.</DialogDescription>
+                            <DialogTitle>Penyesuaian Stok</DialogTitle>
+                            <DialogDescription>Sesuaikan jumlah stok di sini.</DialogDescription>
                         </DialogHeader>
                         <AdjustOperation stock={stock} isDialogOpen={showAdjustDialog} setDialogOpen={setShowAdjustDialog} />
                     </DialogContent>
@@ -285,25 +285,25 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                 {/*Operations*/}
                 <div className="my-8">
                     <div className="mb-4 flex items-center justify-between">
-                        <h2 className="text-2xl font-bold">Operations</h2>
+                        <h2 className="text-2xl font-bold">Operasi</h2>
                     </div>
                     <Tabs defaultValue="overview" className="space-y-6">
                         <TabsList>
-                            <TabsTrigger value="overview">Overview</TabsTrigger>
-                            <TabsTrigger value="log_history">Log Operasi Stok</TabsTrigger>
+                            <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+                            <TabsTrigger value="log_history">Riwayat Operasi Stok</TabsTrigger>
                         </TabsList>
                         <TabsContent value="overview">
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                                 <Card className="md:col-span-3">
                                     <CardHeader>
-                                        <CardTitle className="text-lg">Recent Operations</CardTitle>
+                                        <CardTitle className="text-lg">Operasi Terakhir</CardTitle>
                                         <Separator />
                                     </CardHeader>
                                     <CardContent>
                                         {operations === undefined ? (
                                             <OperationsSkeleton />
                                         ) : recentOperations.length === 0 ? (
-                                            <p className="text-muted-foreground">No recent operations found.</p>
+                                            <p className="text-muted-foreground">Belum ada operasi.</p>
                                         ) : (
                                             recentOperations?.map((operation) => {
                                                 const config = operationConfig[operation.operation_type as keyof typeof operationConfig];
@@ -358,26 +358,26 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                                 </Card>
                                 <Card>
                                     <CardHeader>
-                                        <CardTitle className="text-lg">Audit</CardTitle>
+                                        <CardTitle className="text-lg">Riwayat</CardTitle>
                                         <Separator />
                                     </CardHeader>
                                     <CardContent>
                                         <div className="space-y-4">
                                             <div>
-                                                <p className="text-muted-foreground text-sm">Created At</p>
+                                                <p className="text-muted-foreground text-sm">Dibuat Pada</p>
                                                 <p className="font-medium">{formatDateTime(stock.created_at)}</p>
                                             </div>
                                             <div>
-                                                <p className="text-muted-foreground text-sm">Created By</p>
+                                                <p className="text-muted-foreground text-sm">Dibuat Oleh</p>
                                                 <p className="font-medium">{stock.user?.name || 'N/A'}</p>
                                             </div>
                                             <Separator />
                                             <div>
-                                                <p className="text-muted-foreground text-sm">Last Updated At</p>
+                                                <p className="text-muted-foreground text-sm">Terakhir Diubah Pada</p>
                                                 <p className="font-medium">{formatDateTime(stock.updated_at)}</p>
                                             </div>
                                             <div>
-                                                <p className="text-muted-foreground text-sm">Last Updated By</p>
+                                                <p className="text-muted-foreground text-sm">Terakhir Diubah Oleh</p>
                                                 {operations === undefined ? (
                                                     <div className="bg-muted h-5 w-24 animate-pulse rounded" />
                                                 ) : (

@@ -95,7 +95,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
         <div className="flex items-center justify-between">
             <div className="flex flex-1 items-center space-x-2">
                 {supplierColumn && supplierFilterOptions && (
-                    <DataTableFacetedFilter column={supplierColumn} title="Supplier" options={supplierFilterOptions} />
+                    <DataTableFacetedFilter column={supplierColumn} title="Pemasok" options={supplierFilterOptions} />
                 )}
                 {statusColumn && statusFilterOptions && <DataTableFacetedFilter column={statusColumn} title="Status" options={statusFilterOptions} />}
                 <Field>
@@ -117,7 +117,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                                                 format(dateRange.from, 'LLL dd, y')
                                             )
                                         ) : (
-                                            <span>Order Date Range</span>
+                                            <span>Rentang Tanggal Order</span>
                                         )}
                                     </Button>
                                 </PopoverTrigger>
@@ -130,7 +130,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button variant="outline" className="h-8 px-2 lg:px-3">
-                                        Quick Date
+                                        Tanggal Cepat
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent className="w-auto p-0" align="end">
@@ -151,7 +151,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                 </Field>
                 {(isFiltered || dateRange) && (
                     <Button variant="ghost" onClick={handleReset} className="h-8 px-2 lg:px-3">
-                        Reset
+                        Atur Ulang
                         <X />
                     </Button>
                 )}

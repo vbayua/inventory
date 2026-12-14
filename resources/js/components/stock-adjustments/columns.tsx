@@ -51,14 +51,14 @@ type AdjustmentIndex = {
 const adjustmentConfig = {
     addition: {
         id: 'addition',
-        label: 'Addition',
+        label: 'Penambahan',
         color: 'bg-green-100 text-green-800',
         variant: 'default' as const,
         icon: PlusCircle,
     },
     subtraction: {
         id: 'subtraction',
-        label: 'Subtraction',
+        label: 'Pengurangan',
         color: 'bg-red-100 text-red-800',
         variant: 'destructive' as const,
         icon: MinusCircle,
@@ -77,18 +77,18 @@ export const columns: ColumnDef<AdjustmentIndex>[] = [
     {
         id: "product_name",
         accessorFn: row => row.stock?.product?.name,
-        header: "Product Name",
+        header: "Nama Produk",
         meta: {
             filterVariant: 'select',
         },
     },
     {
         accessorKey: "adjustment_type",
-        header: "Adjustment Type",
+        header: "Jenis Penyesuaian",
         cell: ({ row }) => {
             const adjustmentType = row.original.adjustment_type;
             const config = adjustmentConfig[adjustmentType as keyof typeof adjustmentConfig] || {
-                label: 'Unknown',
+                label: 'Tidak diketahui',
                 color: 'bg-gray-100 text-gray-800',
                 variant: 'default' as const,
             };
@@ -103,17 +103,17 @@ export const columns: ColumnDef<AdjustmentIndex>[] = [
     {
         id: "quantity",
         accessorFn: row => row.quantity,
-        header: "Quantity",
+        header: "Jumlah",
     },
     {
         id: "unit",
         accessorFn: row => row.unit,
-        header: "Unit",
+        header: "Satuan",
     },
     {
         id: "location_name",
         accessorFn: row => row.stock?.location?.name,
-        header: "Location",
+        header: "Lokasi",
         meta: {
             filterVariant: 'select',
         },
@@ -131,7 +131,7 @@ export const columns: ColumnDef<AdjustmentIndex>[] = [
             return (
                 <DataTableColumnHeader
                     column={column}
-                    title="Operation Date"
+                    title="Tanggal Operasi"
                 />
             )
         },
@@ -146,15 +146,15 @@ export const columns: ColumnDef<AdjustmentIndex>[] = [
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button variant="ghost" className="h-8 w-8 p-0">
-                            <span className="sr-only">Open menu</span>
+                            <span className="sr-only">Buka menu</span>
                             <MoreHorizontal className="h-4 w-4" />
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align='end'>
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuLabel>Aksi</DropdownMenuLabel>
                         <DropdownMenuItem>
                             <Link href={viewStock} className={'w-full'}>
-                                View Stock Details
+                                Lihat Detail Stok
                             </Link>
                         </DropdownMenuItem>
                     </DropdownMenuContent>

@@ -39,28 +39,28 @@ export default function OperationTypeSelect({
                     className={selectedValue === 'outbound' ? `${operationCardClassName} bg-accent text-accent-foreground` : operationCardClassName}
                     onClick={() => toggleOperationType('outbound')}
                 >
-                    <p>Stock Out</p>
+                    <p>Stok Keluar</p>
                     <ArrowRightFromLine className="h-4 w-4" />
                 </div>
                 <div
                     className={selectedValue === 'inbound' ? `${operationCardClassName} bg-accent text-accent-foreground` : operationCardClassName}
                     onClick={() => toggleOperationType('inbound')}
                 >
-                    <p>Stock In</p>
+                    <p>Stok Masuk</p>
                     <ArrowLeftToLine className="h-4 w-4" />
                 </div>
                 <div
                     className={selectedValue === 'transfer' ? `${operationCardClassName} bg-accent text-accent-foreground` : operationCardClassName}
                     onClick={() => toggleOperationType('transfer')}
                 >
-                    <p>Transfer</p>
+                    <p>Pindah Stok</p>
                     <ArrowRightLeft className="h-4 w-4" />
                 </div>
                 <div
                     className={selectedValue === 'return' ? `${operationCardClassName} bg-accent text-accent-foreground` : operationCardClassName}
                     onClick={() => toggleOperationType('return')}
                 >
-                    <p>Return</p>
+                    <p>Retur</p>
                     <ArrowLeftToLine className="h-4 w-4" />
                 </div>
             </div>

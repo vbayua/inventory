@@ -27,11 +27,11 @@ import { toast } from 'sonner';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Purchase Orders',
+        title: 'Purchase Order (PO)',
         href: '/purchase-orders',
     },
     {
-        title: 'Details',
+        title: 'Detail',
         href: '',
     },
 ];
@@ -48,7 +48,7 @@ const putStatusChange = (url: string) =>
             {
                 onSuccess: () => resolve(),
                 onError: (errors) => {
-                    toast.error(errors.message ?? 'Action failed.');
+                    toast.error(errors.message ?? 'Aksi gagal.');
                     reject(errors);
                 },
             },
@@ -69,7 +69,7 @@ const qcSummary = (item: PurchaseOrderItem): string => {
     const rejected = inspections.filter((inspection) => inspection.status === 'reject' || inspection.approval?.status === 'rejected').length;
     const waiting = inspections.length - approved - rejected;
 
-    return [approved > 0 ? `${approved} approved` : null, waiting > 0 ? `${waiting} waiting` : null, rejected > 0 ? `${rejected} rejected` : null]
+    return [approved > 0 ? `${approved} disetujui` : null, waiting > 0 ? `${waiting} menunggu` : null, rejected > 0 ? `${rejected} ditolak` : null]
         .filter(Boolean)
         .join(' · ');
 };
@@ -127,13 +127,13 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                 <Button size="sm" asChild>
                                     <Link href={route('purchase-orders.receive', { purchase_order: purchaseOrder.id, receive_all: true })}>
                                         <FilePenIcon />
-                                        Receive Items
+                                        Terima Barang
                                     </Link>
                                 </Button>
                             )}
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" size="sm" aria-label="More actions">
+                                    <Button variant="outline" size="sm" aria-label="Aksi lainnya">
                                         <MoreHorizontalIcon />
                                     </Button>
                                 </DropdownMenuTrigger>
@@ -142,13 +142,13 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                         <DropdownMenuItem asChild>
                                             <a href={route('purchase-orders.show', purchaseOrder.id)} target="_blank" rel="noopener noreferrer">
                                                 <File className="mr-2 h-4 w-4" />
-                                                Export as PDF
+                                                Ekspor PDF
                                             </a>
                                         </DropdownMenuItem>
                                         {canClose && (
                                             <DropdownMenuItem onSelect={() => setCloseDialogOpen(true)}>
                                                 <CheckIcon className="mr-2 h-4 w-4" />
-                                                Mark as Complete
+                                                Tandai Selesai
                                             </DropdownMenuItem>
                                         )}
                                     </DropdownMenuGroup>
@@ -156,7 +156,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                         <>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem variant="destructive" onSelect={() => setCancelDialogOpen(true)}>
-                                                Cancel Order
+                                                Batalkan PO
                                             </DropdownMenuItem>
                                         </>
                                     )}
@@ -169,18 +169,18 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                 <ConfirmDialog
                     open={closeDialogOpen}
                     onOpenChange={setCloseDialogOpen}
-                    title={`Mark PO ${purchaseOrder.po_number} as complete?`}
-                    description="The order is closed and no more items can be received against it."
-                    confirmLabel="Mark as Complete"
+                    title={`Tandai PO ${purchaseOrder.po_number} selesai?`}
+                    description="PO ditutup dan tidak bisa menerima barang lagi."
+                    confirmLabel="Tandai Selesai"
                     onConfirm={() => putStatusChange(route('purchase-orders.close', { id: purchaseOrder.id }))}
                 />
                 <ConfirmDialog
                     open={cancelDialogOpen}
                     onOpenChange={setCancelDialogOpen}
-                    title={`Cancel PO ${purchaseOrder.po_number}?`}
-                    description="The order is cancelled and cannot be received. This cannot be undone."
-                    confirmLabel="Cancel Order"
-                    cancelLabel="Keep Order"
+                    title={`Batalkan PO ${purchaseOrder.po_number}?`}
+                    description="PO dibatalkan dan tidak bisa diterima. Tindakan ini tidak bisa dibatalkan."
+                    confirmLabel="Batalkan PO"
+                    cancelLabel="Jangan Batalkan"
                     confirmVariant="destructive"
                     onConfirm={() => putStatusChange(route('purchase-orders.cancel', purchaseOrder.id))}
                 />
@@ -189,9 +189,9 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                     <Card>
                         <CardContent>
                             <DetailList className="lg:grid-cols-4">
-                                <DetailField label="PO Number">{purchaseOrder.po_number}</DetailField>
-                                <DetailField label="Order Date">{formatDate(purchaseOrder.order_date)}</DetailField>
-                                <DetailField label="Expected Delivery Date">{formatDate(purchaseOrder.expected_delivery_date)}</DetailField>
+                                <DetailField label="No. PO">{purchaseOrder.po_number}</DetailField>
+                                <DetailField label="Tanggal Order">{formatDate(purchaseOrder.order_date)}</DetailField>
+                                <DetailField label="Perkiraan Tanggal Kirim">{formatDate(purchaseOrder.expected_delivery_date)}</DetailField>
                                 <DetailField label="Total">{formatCurrency(orderTotal)}</DetailField>
                             </DetailList>
                         </CardContent>
@@ -200,17 +200,17 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                         <Card className="md:col-span-3">
                             <CardHeader>
-                                <CardTitle>Items</CardTitle>
+                                <CardTitle>Item</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
-                                            <TableHead>Product</TableHead>
-                                            <TableHead className="text-right">Price</TableHead>
-                                            <TableHead className="text-right">Ordered</TableHead>
-                                            <TableHead className="text-right">Received</TableHead>
-                                            <TableHead className="text-right">Outstanding</TableHead>
+                                            <TableHead>Produk</TableHead>
+                                            <TableHead className="text-right">Harga</TableHead>
+                                            <TableHead className="text-right">Dipesan</TableHead>
+                                            <TableHead className="text-right">Diterima</TableHead>
+                                            <TableHead className="text-right">Sisa</TableHead>
                                             <TableHead>QC</TableHead>
                                             <TableHead className="text-right">Subtotal</TableHead>
                                         </TableRow>
@@ -250,20 +250,20 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                         </Card>
                         <Card>
                             <CardHeader>
-                                <CardTitle>Supplier</CardTitle>
+                                <CardTitle>Pemasok</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <DetailList className="sm:grid-cols-1 lg:grid-cols-1">
-                                    <DetailField label="Name" icon={User}>
+                                    <DetailField label="Nama" icon={User}>
                                         {purchaseOrder.supplier?.partner?.name}
                                     </DetailField>
-                                    <DetailField label="Phone Number" icon={PhoneCall}>
+                                    <DetailField label="No. Telepon" icon={PhoneCall}>
                                         {purchaseOrder.supplier?.phone_number || purchaseOrder.supplier?.partner?.phone_number}
                                     </DetailField>
                                     <DetailField label="Email" icon={Mail}>
                                         {purchaseOrder.supplier?.email || purchaseOrder.supplier?.partner?.email}
                                     </DetailField>
-                                    <DetailField label="Address" icon={MapPin}>
+                                    <DetailField label="Alamat" icon={MapPin}>
                                         {purchaseOrder.supplier?.address || purchaseOrder.supplier?.partner?.address}
                                     </DetailField>
                                 </DetailList>
@@ -273,7 +273,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                             <Card className="h-full">
                                 <CardHeader>
                                     <div className="flex items-center justify-between">
-                                        <CardTitle>Notes</CardTitle>
+                                        <CardTitle>Catatan</CardTitle>
                                         <Button variant="ghost" size="sm" onClick={() => setEditNoteOpen(!editNoteOpen)}>
                                             <PenIcon className="h-4 w-4" />
                                         </Button>
@@ -286,7 +286,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                     <div className="">
                                         <Textarea
                                             className="w-full"
-                                            placeholder="Enter notes here..."
+                                            placeholder="Tulis catatan di sini..."
                                             value={purchaseOrderNotes}
                                             onChange={handleSetPurchaseOrderNote}
                                             disabled={!editNoteOpen}
@@ -298,7 +298,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                             disabled={!editNoteOpen}
                                             hidden={!editNoteOpen}
                                         >
-                                            Save
+                                            Simpan
                                         </Button>
                                     </div>
                                 </CardContent>
@@ -308,23 +308,23 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                         <Card className="md:col-span-2">
                             <CardHeader>
-                                <CardTitle>Receive Orders</CardTitle>
+                                <CardTitle>Penerimaan Barang</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
-                                            <TableHead>Receive Number</TableHead>
-                                            <TableHead>Date</TableHead>
-                                            <TableHead>Notes</TableHead>
-                                            <TableHead>Received By</TableHead>
+                                            <TableHead>No. Penerimaan</TableHead>
+                                            <TableHead>Tanggal</TableHead>
+                                            <TableHead>Catatan</TableHead>
+                                            <TableHead>Diterima Oleh</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {receiveOrders.length === 0 ? (
                                             <TableRow>
                                                 <TableCell colSpan={4} className="text-muted-foreground h-20 text-center">
-                                                    Nothing received yet.
+                                                    Belum ada barang diterima.
                                                 </TableCell>
                                             </TableRow>
                                         ) : (
@@ -350,13 +350,13 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                         </Card>
                         <Card>
                             <CardHeader>
-                                <CardTitle>Audit</CardTitle>
+                                <CardTitle>Riwayat</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <DetailList className="sm:grid-cols-1 lg:grid-cols-1">
-                                    <DetailField label="Created By">{purchaseOrder.user?.name}</DetailField>
-                                    <DetailField label="Created At">{formatDateTime(purchaseOrder.created_at)}</DetailField>
-                                    <DetailField label="Last Updated">{formatDateTime(purchaseOrder.updated_at)}</DetailField>
+                                    <DetailField label="Dibuat Oleh">{purchaseOrder.user?.name}</DetailField>
+                                    <DetailField label="Dibuat Pada">{formatDateTime(purchaseOrder.created_at)}</DetailField>
+                                    <DetailField label="Terakhir Diubah">{formatDateTime(purchaseOrder.updated_at)}</DetailField>
                                 </DetailList>
                             </CardContent>
                         </Card>

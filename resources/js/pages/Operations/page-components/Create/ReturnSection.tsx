@@ -1,6 +1,6 @@
 import { Warehouse } from '@/types/resources';
-import QuantityUnitInput from "./QuantityUnitInput";
-import WarehouseLocationPicker from "./WarehouseLocationPicker";
+import QuantityUnitInput from './QuantityUnitInput';
+import WarehouseLocationPicker from './WarehouseLocationPicker';
 
 export default function ReturnSection({ form, warehouses }: { form: any; warehouses: Warehouse[] }) {
     const {
@@ -35,8 +35,14 @@ export default function ReturnSection({ form, warehouses }: { form: any; warehou
                 errors={errors}
             />
 
-            <QuantityUnitInput clearErrors={form.clearErrors} data={data} setData={setData} units={filteredUnits} errors={errors} currentStock={currentStock} />
-
+            <QuantityUnitInput
+                clearErrors={form.clearErrors}
+                data={data}
+                setData={setData}
+                units={filteredUnits}
+                errors={errors}
+                currentStock={currentStock}
+            />
         </>
-    )
+    );
 }

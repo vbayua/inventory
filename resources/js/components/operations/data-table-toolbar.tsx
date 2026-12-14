@@ -44,24 +44,24 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
         : [];
 
     const operationType = [
-        { label: 'Initial', value: 'initial' },
-        { label: 'Inbound', value: 'inbound' },
-        { label: 'Oubound', value: 'outbound' },
-        { label: 'Transfer', value: 'transfer' },
-        { label: 'Return', value: 'return' },
-        { label: 'Adjustment', value: 'adjustment' },
+        { label: 'Stok Awal', value: 'initial' },
+        { label: 'Masuk', value: 'inbound' },
+        { label: 'Keluar', value: 'outbound' },
+        { label: 'Pindah Stok', value: 'transfer' },
+        { label: 'Retur', value: 'return' },
+        { label: 'Penyesuaian', value: 'adjustment' },
     ];
     const operationDateTemplate = [
-        { label: 'Today', value: 'today' },
-        { label: 'This Week', value: 'this_week' },
-        { label: 'This Month', value: 'this_month' },
-        { label: 'This Year', value: 'this_year' },
+        { label: 'Hari Ini', value: 'today' },
+        { label: 'Minggu Ini', value: 'this_week' },
+        { label: 'Bulan Ini', value: 'this_month' },
+        { label: 'Tahun Ini', value: 'this_year' },
     ];
-    const productFacetedFilter: Options[] = [{ label: 'All', value: '' }, ...productColumn];
+    const productFacetedFilter: Options[] = [{ label: 'Semua', value: '' }, ...productColumn];
 
-    const batchFacetedFilter: Options[] = [{ label: 'All', value: '' }, ...batchColumn];
+    const batchFacetedFilter: Options[] = [{ label: 'Semua', value: '' }, ...batchColumn];
 
-    const operationTypeFacetedFilter: Options[] = [{ label: 'All', value: '' }, ...operationType];
+    const operationTypeFacetedFilter: Options[] = [{ label: 'Semua', value: '' }, ...operationType];
 
     const handleReset = () => {
         table.resetColumnFilters();
@@ -72,7 +72,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
         <div className="flex items-center justify-between">
             <div className="flex flex-1 items-center space-x-2">
                 <Input
-                    placeholder="Search batch or product"
+                    placeholder="Cari batch atau produk"
                     value={(table.getState().globalFilter as string) ?? ''}
                     onChange={(event) => table.setGlobalFilter(event.target.value)}
                     className="h-8 w-[150px] lg:w-[250px]"
@@ -81,7 +81,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                     <DataTableFacetedFilter column={table.getColumn('batch_number')} title="Batch" options={batchFacetedFilter} />
                 )}
                 {table.getColumn('operation_type') && (
-                    <DataTableFacetedFilter column={table.getColumn('operation_type')} title="Operation Type" options={operationTypeFacetedFilter} />
+                    <DataTableFacetedFilter column={table.getColumn('operation_type')} title="Jenis Operasi" options={operationTypeFacetedFilter} />
                 )}
                 {table.getColumn('operation_date') && (
                     <Popover>
@@ -100,7 +100,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                                         format(dateRange.from, 'LLL dd, y')
                                     )
                                 ) : (
-                                    <span>Operation Date Range</span>
+                                    <span>Rentang Tanggal Operasi</span>
                                 )}
                             </Button>
                         </PopoverTrigger>
@@ -113,7 +113,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button variant="outline" className="h-8 px-2 lg:px-3">
-                                Quick Date
+                                Tanggal Cepat
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent className="w-auto p-0" align="start">
@@ -168,7 +168,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                         }}
                         className="h-8 px-2 lg:px-3"
                     >
-                        Reset
+                        Atur Ulang
                         <X />
                     </Button>
                 )}

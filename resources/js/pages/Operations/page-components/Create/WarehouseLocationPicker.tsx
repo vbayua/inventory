@@ -44,7 +44,7 @@ export default function WarehouseLocationPicker({
                             role="combobox"
                             className={cn('w-full justify-between', errors.location && 'text-muted-foreground border-red-500')}
                         >
-                            {selectedWarehouse?.name || 'Select Warehouse'}
+                            {selectedWarehouse?.name || 'Pilih Gudang'}
                             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                         </Button>
                     </PopoverTrigger>
@@ -58,8 +58,8 @@ export default function WarehouseLocationPicker({
                                 onWarehouseSelect(item);
                                 setWarehousePopoverOpen(false);
                             }}
-                            placeholder="Search warehouse..."
-                            emptyText="No warehouse found"
+                            placeholder="Cari gudang..."
+                            emptyText="Gudang tidak ditemukan"
                             renderItem={(item) => <span>{item.name}</span>}
                         />
                     </PopoverContent>
@@ -79,7 +79,7 @@ export default function WarehouseLocationPicker({
                             className={cn('w-full justify-between', errors.location && 'text-muted-foreground border-red-500')}
                             disabled={!selectedWarehouse}
                         >
-                            {selectedLocation?.name ?? 'Select Location'}
+                            {selectedLocation?.name ?? 'Pilih Lokasi'}
                             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                         </Button>
                     </PopoverTrigger>
@@ -93,8 +93,8 @@ export default function WarehouseLocationPicker({
                                 onLocationSelect(item);
                                 setLocationPopoverOpen(false);
                             }}
-                            placeholder="Search location..."
-                            emptyText="No location found"
+                            placeholder="Cari lokasi..."
+                            emptyText="Lokasi tidak ditemukan"
                             renderItem={(item) => <span>{item.name}</span>}
                         />
                     </PopoverContent>

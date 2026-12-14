@@ -54,9 +54,9 @@ export default function Receive({
     suggestedReceiveNumber: string;
 }) {
     const breadcrumbs: BreadcrumbItem[] = [
-        { title: 'Purchase Orders', href: route('purchase-orders.index') },
+        { title: 'Purchase Order (PO)', href: route('purchase-orders.index') },
         { title: `PO ${purchaseOrder.po_number}`, href: route('purchase-orders.show', purchaseOrder.id) },
-        { title: 'Receive Items', href: route('purchase-orders.receive', purchaseOrder.id) },
+        { title: 'Terima Barang', href: route('purchase-orders.receive', purchaseOrder.id) },
     ];
     const { data, setData, post, processing, errors } = useForm({
         purchase_order_id: purchaseOrder.id,
@@ -102,15 +102,15 @@ export default function Receive({
 
     const lineProblem = (item: PurchaseOrderItem, line: ReceiveFormItem): string | null => {
         if (!line.quantity_received || line.quantity_received < 1) {
-            return 'Enter at least 1.';
+            return 'Isi minimal 1.';
         }
 
         if (line.quantity_received > outstandingQuantity(item)) {
-            return `Only ${formatQuantity(outstandingQuantity(item))} left to receive.`;
+            return `Sisa yang bisa diterima hanya ${formatQuantity(outstandingQuantity(item))}.`;
         }
 
         if (!line.location_id) {
-            return 'Choose a location.';
+            return 'Pilih lokasi.';
         }
 
         return null;
@@ -128,18 +128,18 @@ export default function Receive({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={`Receive Items for PO - ${purchaseOrder.po_number}`} />
+            <Head title={`Terima Barang PO - ${purchaseOrder.po_number}`} />
             <ContainerLayout>
                 <PageHeader
-                    title="Receive Items"
+                    title="Terima Barang"
                     description={
                         <>
-                            Record what arrived for{' '}
+                            Catat barang yang tiba untuk{' '}
                             <Link href={route('purchase-orders.show', purchaseOrder.id)} className="text-foreground font-medium hover:underline">
                                 PO {purchaseOrder.po_number}
                             </Link>
-                            {purchaseOrder.supplier?.partner?.name ? ` from ${purchaseOrder.supplier.partner.name}` : ''}. Each line received is sent
-                            to QC inspection.
+                            {purchaseOrder.supplier?.partner?.name ? ` dari ${purchaseOrder.supplier.partner.name}` : ''}. Setiap barang yang diterima
+                            akan masuk ke inspeksi QC.
                         </>
                     }
                 />
@@ -147,32 +147,34 @@ export default function Receive({
                     <Card>
                         <CardContent className="grid gap-4 md:grid-cols-3">
                             <div className="space-y-2">
-                                <Label htmlFor="receive_order_number">Receive Order Number</Label>
+                                <Label htmlFor="receive_order_number">No. Penerimaan</Label>
                                 <Input
                                     id="receive_order_number"
                                     value={data.receive_order_number}
                                     placeholder={suggestedReceiveNumber}
                                     onChange={(e) => setData('receive_order_number', e.target.value)}
                                 />
-                                <p className="text-muted-foreground text-xs">Filled in for you. Leave blank to use {suggestedReceiveNumber}.</p>
+                                <p className="text-muted-foreground text-xs">
+                                    Sudah diisi otomatis. Kosongkan untuk memakai {suggestedReceiveNumber}.
+                                </p>
                                 <InputError message={errors.receive_order_number} />
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="reference_number">Supplier DO / Invoice No.</Label>
+                                <Label htmlFor="reference_number">No. Surat Jalan / Faktur</Label>
                                 <Input
                                     id="reference_number"
                                     value={data.reference_number}
-                                    placeholder="Optional"
+                                    placeholder="Opsional"
                                     onChange={(e) => setData('reference_number', e.target.value)}
                                 />
                                 <InputError message={errors.reference_number} />
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="receive_date">Receive Date</Label>
+                                <Label htmlFor="receive_date">Tanggal Terima</Label>
                                 <Popover open={receiveDatePopoverOpen} onOpenChange={setReceiveDatePopoverOpen}>
                                     <PopoverTrigger asChild>
                                         <Button id="receive_date" type="button" variant="outline" className="w-full justify-between font-normal">
-                                            {data.receive_date ? formatDate(data.receive_date) : 'Select receive date'}
+                                            {data.receive_date ? formatDate(data.receive_date) : 'Pilih tanggal terima'}
                                             <ChevronDownIcon className="size-4" />
                                         </Button>
                                     </PopoverTrigger>
@@ -196,7 +198,7 @@ export default function Receive({
 
                     <Card>
                         <CardHeader>
-                            <CardTitle>Items to receive</CardTitle>
+                            <CardTitle>Barang yang diterima</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <Table>
@@ -204,18 +206,18 @@ export default function Receive({
                                     <TableRow>
                                         <TableHead className="w-10">
                                             <Checkbox
-                                                aria-label="Select all items"
+                                                aria-label="Pilih semua item"
                                                 checked={allReceivableSelected}
                                                 disabled={receivableItems.length === 0}
                                                 onCheckedChange={toggleAllCheckbox}
                                             />
                                         </TableHead>
-                                        <TableHead>Product</TableHead>
-                                        <TableHead className="text-right">Ordered</TableHead>
-                                        <TableHead className="text-right">Already received</TableHead>
-                                        <TableHead className="text-right">Outstanding</TableHead>
-                                        <TableHead className="w-32">Receive now</TableHead>
-                                        <TableHead>Location</TableHead>
+                                        <TableHead>Produk</TableHead>
+                                        <TableHead className="text-right">Dipesan</TableHead>
+                                        <TableHead className="text-right">Sudah diterima</TableHead>
+                                        <TableHead className="text-right">Sisa</TableHead>
+                                        <TableHead className="w-32">Terima sekarang</TableHead>
+                                        <TableHead>Lokasi</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -239,7 +241,7 @@ export default function Receive({
                                                     <div className="text-muted-foreground text-xs">{item.product?.sku}</div>
                                                     {isFullyReceived(item) && (
                                                         <Badge variant="secondary" className="mt-1">
-                                                            Fully received
+                                                            Sudah diterima semua
                                                         </Badge>
                                                     )}
                                                 </TableCell>
@@ -287,7 +289,7 @@ export default function Receive({
                                                                 >
                                                                     <span>
                                                                         {locations.find((location) => location.id === line.location_id)?.name ??
-                                                                            'Select location'}
+                                                                            'Pilih lokasi'}
                                                                     </span>
                                                                     <ChevronDownIcon className="size-4" />
                                                                 </Button>
@@ -329,11 +331,11 @@ export default function Receive({
 
                     <Card>
                         <CardContent className="space-y-2">
-                            <Label htmlFor="notes">Notes</Label>
+                            <Label htmlFor="notes">Catatan</Label>
                             <Textarea
                                 id="notes"
                                 value={data.notes}
-                                placeholder="Optional, e.g. condition of the delivery"
+                                placeholder="Opsional, mis. kondisi barang saat tiba"
                                 onChange={(e) => setData('notes', e.target.value)}
                             />
                             <InputError message={errors.notes} />
@@ -343,11 +345,11 @@ export default function Receive({
                     <div className="bg-background/95 sticky bottom-0 flex items-center justify-between gap-4 border-t py-4 backdrop-blur">
                         <p className="text-muted-foreground text-sm">
                             {data.items.length === 0
-                                ? 'Select the items that arrived.'
-                                : `${data.items.length} item(s), ${formatQuantity(totalUnits)} units in total`}
+                                ? 'Pilih barang yang tiba.'
+                                : `${data.items.length} item, total ${formatQuantity(totalUnits)} unit`}
                         </p>
                         <Button type="submit" disabled={processing || data.items.length === 0 || hasLineProblems}>
-                            Receive Items
+                            Terima Barang
                         </Button>
                     </div>
                 </form>

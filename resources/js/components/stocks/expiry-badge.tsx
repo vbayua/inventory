@@ -13,16 +13,16 @@ export default function ExpiryBadge({ date, className }: { date?: string | null;
     const days = daysUntil(date);
 
     if (days === null) {
-        return <span className={cn('text-muted-foreground', className)}>No expiry</span>;
+        return <span className={cn('text-muted-foreground', className)}>Tanpa kedaluwarsa</span>;
     }
 
     return (
         <span className={cn('inline-flex flex-wrap items-center gap-1.5', className)}>
             <span className="tabular-nums">{formatDate(date)}</span>
-            {days < 0 && <Badge variant="destructive">Expired</Badge>}
-            {days >= 0 && days <= EXPIRY_URGENT_DAYS && <Badge className="bg-red-100 text-red-800 hover:bg-red-100">{days} days left</Badge>}
+            {days < 0 && <Badge variant="destructive">Kedaluwarsa</Badge>}
+            {days >= 0 && days <= EXPIRY_URGENT_DAYS && <Badge className="bg-red-100 text-red-800 hover:bg-red-100">{days} hari lagi</Badge>}
             {days > EXPIRY_URGENT_DAYS && days <= EXPIRY_WARNING_DAYS && (
-                <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">{days} days left</Badge>
+                <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">{days} hari lagi</Badge>
             )}
         </span>
     );

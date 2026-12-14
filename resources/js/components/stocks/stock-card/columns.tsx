@@ -37,7 +37,7 @@ type OperationIndex = {
 const operationConfig = {
     inbound: {
         id: 'inbound',
-        label: 'IN',
+        label: 'MASUK',
         color: 'bg-green-200 text-green-800',
         variant: 'default' as const,
         icon: Plus,
@@ -45,7 +45,7 @@ const operationConfig = {
     },
     outbound: {
         id: 'outbound',
-        label: 'OUT',
+        label: 'KELUAR',
         color: 'bg-red-200 text-red-800',
         variant: 'secondary' as const,
         icon: Minus,
@@ -53,7 +53,7 @@ const operationConfig = {
     },
     initial: {
         id: 'initial',
-        label: 'INITIAL',
+        label: 'STOK AWAL',
         color: 'bg-purple-200 text-purple-800',
         variant: 'secondary' as const,
         icon: Plus,
@@ -68,14 +68,14 @@ const operationConfig = {
     },
     transfer: {
         id: 'transfer',
-        label: 'Transfer',
+        label: 'Pindah Stok',
         color: 'bg-indigo-100 text-indigo-800',
         variant: 'default' as const,
         icon: LogIn,
     },
     transfer_in: {
         id: 'transfer_in',
-        label: 'TRANSFER IN',
+        label: 'PINDAH MASUK',
         color: 'bg-teal-100 text-teal-800',
         variant: 'default' as const,
         icon: ArrowDownUp,
@@ -83,7 +83,7 @@ const operationConfig = {
     },
     transfer_out: {
         id: 'transfer_out',
-        label: 'TRANSFER OUT',
+        label: 'PINDAH KELUAR',
         color: 'bg-indigo-100 text-indigo-800',
         variant: 'default' as const,
         icon: ArrowDownUp,
@@ -91,7 +91,7 @@ const operationConfig = {
     },
     return: {
         id: 'return',
-        label: 'RETURN',
+        label: 'RETUR',
         color: 'bg-cyan-100 text-cyan-800',
         variant: 'default' as const,
         icon: ArrowDown,
@@ -145,7 +145,7 @@ export const columns: ColumnDef<OperationIndex>[] = [
     {
         id: 'product_name',
         accessorFn: (row) => row.product?.name,
-        header: 'Nama Product',
+        header: 'Nama Produk',
         meta: {
             filterVariant: 'select',
         },
@@ -164,7 +164,7 @@ export const columns: ColumnDef<OperationIndex>[] = [
         cell: ({ row }) => {
             const operationType = row.original.operation_type;
             const config = operationConfig[operationType as keyof typeof operationConfig] || {
-                label: 'Unknown',
+                label: 'Tidak diketahui',
                 color: 'bg-gray-100 text-gray-800',
                 variant: 'default' as const,
             };
@@ -179,7 +179,7 @@ export const columns: ColumnDef<OperationIndex>[] = [
     {
         id: 'quantity',
         accessorFn: (row) => row.quantity,
-        header: 'Quantity',
+        header: 'Jumlah',
         cell: ({ row }) => {
             const operation = row.original;
             const operationType = operation.operation_type;
@@ -197,7 +197,7 @@ export const columns: ColumnDef<OperationIndex>[] = [
     {
         id: 'unit',
         accessorFn: (row) => row.unit,
-        header: 'Unit',
+        header: 'Satuan',
     },
     {
         id: 'location_name',
@@ -230,20 +230,20 @@ export const columns: ColumnDef<OperationIndex>[] = [
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button variant="ghost" className="h-8 w-8 p-0">
-                            <span className="sr-only">Open menu</span>
+                            <span className="sr-only">Buka menu</span>
                             <MoreHorizontal className="h-4 w-4" />
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuLabel>Aksi</DropdownMenuLabel>
                         <DropdownMenuItem>
                             <Link href={viewOperation} className={'w-full'}>
-                                View Operation
+                                Lihat Operasi
                             </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem>
                             <Link href={editOperation} className={'w-full'}>
-                                Edit Operation
+                                Ubah Operasi
                             </Link>
                         </DropdownMenuItem>
                     </DropdownMenuContent>

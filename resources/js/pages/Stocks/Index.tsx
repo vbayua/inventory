@@ -16,7 +16,7 @@ import { useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Stocks',
+        title: 'Stok',
         href: '/stocks',
     },
 ];
@@ -42,23 +42,23 @@ export default function Index({ stocks, available_stocks, low_stocks, out_of_sto
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="List Stock" />
+            <Head title="Daftar Stok" />
             <ContainerLayout>
                 <PageHeader
-                    title="Stocks"
-                    description="Stock on hand per batch and location."
+                    title="Stok"
+                    description="Stok per batch dan lokasi."
                     actions={
                         <>
                             <Button variant="outline" asChild>
                                 <Link href={route('operations.index')}>
                                     <History />
-                                    Mutasi Stok
+                                    Riwayat Mutasi
                                 </Link>
                             </Button>
                             <Button asChild>
                                 <Link href={route('operations.create')}>
                                     <PlusIcon />
-                                    Buat Operasi Stock
+                                    Buat Operasi Stok
                                 </Link>
                             </Button>
                         </>
@@ -81,13 +81,13 @@ export default function Index({ stocks, available_stocks, low_stocks, out_of_sto
                         variant="outline"
                         value={view}
                         onValueChange={(value) => value && setView(value as StockView)}
-                        aria-label="Group stock"
+                        aria-label="Kelompokkan stok"
                     >
                         <ToggleGroupItem value="lines" className="px-3">
-                            By batch &amp; location
+                            Per batch &amp; lokasi
                         </ToggleGroupItem>
                         <ToggleGroupItem value="products" className="px-3">
-                            By product
+                            Per produk
                         </ToggleGroupItem>
                     </ToggleGroup>
                 </div>
@@ -97,9 +97,9 @@ export default function Index({ stocks, available_stocks, low_stocks, out_of_sto
                         fallback={<StockTableSkeleton />}
                         rescue={({ reloading }) => (
                             <div className="my-4">
-                                <p>{reloading ? 'Loading...' : 'Failed to load stocks'}</p>
+                                <p>{reloading ? 'Memuat...' : 'Gagal memuat stok'}</p>
                                 <Button type="button" disabled={reloading} onClick={() => router.reload()}>
-                                    Retry
+                                    Coba Lagi
                                 </Button>
                             </div>
                         )}

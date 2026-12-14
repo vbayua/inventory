@@ -10,27 +10,27 @@ import { formatDateTime } from '@/lib/format';
 const productTypeConfig = {
     RMP: {
         color: 'bg-blue-100 text-blue-800',
-        label: 'Raw Material',
+        label: 'Bahan Baku',
     },
     PP: {
         color: 'bg-green-100 text-green-800',
-        label: 'Primary Packaging',
+        label: 'Kemasan Primer',
     },
     PS: {
         color: 'bg-yellow-100 text-yellow-800',
-        label: 'Secondary Packaging',
+        label: 'Kemasan Sekunder',
     },
     PT: {
         color: 'bg-purple-100 text-purple-800',
-        label: 'Tertiary Packaging',
+        label: 'Kemasan Tersier',
     },
     PC: {
         color: 'bg-red-100 text-red-800',
-        label: 'Packaging Contribute',
+        label: 'Kemasan Kontribusi',
     },
     default: {
         color: 'bg-purple-100 text-purple-800',
-        label: 'Finished Goods',
+        label: 'Barang Jadi',
     },
 };
 export const columns: ColumnDef<Product>[] = [
@@ -46,7 +46,7 @@ export const columns: ColumnDef<Product>[] = [
     {
         accessorKey: 'name',
         header: ({ column }) => {
-            return <DataTableColumnHeader column={column} title="Product Name" />;
+            return <DataTableColumnHeader column={column} title="Nama Produk" />;
         },
     },
     {
@@ -67,13 +67,13 @@ export const columns: ColumnDef<Product>[] = [
     },
     {
         accessorKey: 'unit',
-        header: 'Unit',
+        header: 'Satuan',
     },
     {
         id: 'product_type',
         accessorFn: (row) => row.product_type?.type_code,
         header: ({ column }) => {
-            return <DataTableColumnHeader column={column} title="Product Type" />;
+            return <DataTableColumnHeader column={column} title="Jenis Produk" />;
         },
         meta: {
             filterVariant: 'select',
@@ -100,7 +100,7 @@ export const columns: ColumnDef<Product>[] = [
     },
     {
         accessorKey: 'updated_at',
-        header: 'Last Updated',
+        header: 'Terakhir Diubah',
         cell: ({ cell }) => formatDateTime(cell.getValue() as string),
     },
     {
@@ -113,20 +113,20 @@ export const columns: ColumnDef<Product>[] = [
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button variant="ghost" className="h-8 w-8 p-0">
-                            <span className="sr-only">Open menu</span>
+                            <span className="sr-only">Buka menu</span>
                             <MoreHorizontal className="h-4 w-4" />
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuLabel>Aksi</DropdownMenuLabel>
                         <DropdownMenuItem>
                             <Link href={viewProduct} className="w-full">
-                                View Product
+                                Lihat Produk
                             </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem>
                             <Link href={editProduct} className="w-full">
-                                Edit Product
+                                Ubah Produk
                             </Link>
                         </DropdownMenuItem>
                     </DropdownMenuContent>

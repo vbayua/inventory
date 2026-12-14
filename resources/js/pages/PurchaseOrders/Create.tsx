@@ -1,6 +1,6 @@
 import ContainerFormLayout from '@/components/container-form-layout';
-import PageHeader from '@/components/page-header';
 import InputError from '@/components/input-error';
+import PageHeader from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
@@ -21,13 +21,13 @@ import { SubmitEventHandler, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Purchase Orders',
+        title: 'Purchase Order (PO)',
         href: '/purchase-orders',
     },
     {
-        title: 'Create Purchase Order',
+        title: 'Buat PO',
         href: '/purchase-orders/create',
-    }
+    },
 ];
 
 export default function Create({ suppliers, selectedSupplierId }: { suppliers: Supplier[]; selectedSupplierId?: number | null }) {
@@ -78,7 +78,6 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
         setData('items', []);
     };
 
-
     const createPOHandler: SubmitEventHandler<HTMLFormElement> = (e) => {
         e.preventDefault();
         post(route('purchase-orders.store'), {
@@ -92,13 +91,13 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Create Purchase Order" />
+            <Head title="Buat PO" />
             <ContainerFormLayout>
-                <PageHeader title="Create Purchase Order" description="Create a new purchase order." />
+                <PageHeader title="Buat PO" description="Buat purchase order baru." />
                 <form className="space-y-6" onSubmit={createPOHandler}>
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                         <div className="md:col-span-2">
-                            <Label htmlFor="po_number">Nomor PO</Label>
+                            <Label htmlFor="po_number">No. PO</Label>
                             <Input
                                 id="po_number"
                                 name="po_number"
@@ -110,25 +109,25 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
                             <InputError message={errors.po_number} className="mt-1" />
                         </div>
                         <div className="md:col-span-2">
-                            <Label htmlFor="supplier">Supplier</Label>
-                            <Popover open={supplierOpen} onOpenChange={setSupplierOpen}  defaultOpen={false}>
+                            <Label htmlFor="supplier">Pemasok</Label>
+                            <Popover open={supplierOpen} onOpenChange={setSupplierOpen} defaultOpen={false}>
                                 <PopoverTrigger asChild>
                                     <Button
                                         ref={supplierInputRef}
                                         variant="outline"
                                         className={cn(
-                                            'w-full justify-between mt-2',
+                                            'mt-2 w-full justify-between',
                                             data.supplier_id ? 'text-foreground' : 'text-muted-foreground',
                                             errors.supplier_id && 'text-muted-foreground border-red-500',
                                         )}
                                     >
-                                        {data.supplier_id ? selectedSupplier?.partner?.name : 'Select Supplier'}
+                                        {data.supplier_id ? selectedSupplier?.partner?.name : 'Pilih Pemasok'}
                                     </Button>
                                 </PopoverTrigger>
                                 <PopoverContent className="w-full p-2" sideOffset={2}>
                                     <Command>
-                                        <CommandInput placeholder="Search suppliers..." />
-                                        <CommandEmpty>No suppliers found.</CommandEmpty>
+                                        <CommandInput placeholder="Cari pemasok..." />
+                                        <CommandEmpty>Pemasok tidak ditemukan.</CommandEmpty>
                                         <CommandList>
                                             {suppliers.map((supplier) => (
                                                 <CommandItem
@@ -150,20 +149,20 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
                         </div>
 
                         <div className="">
-                            <Label htmlFor="order_date">Order Date</Label>
-                            <Popover open={orderDateOpen} onOpenChange={setOrderDateOpen} defaultOpen={false} >
+                            <Label htmlFor="order_date">Tanggal Order</Label>
+                            <Popover open={orderDateOpen} onOpenChange={setOrderDateOpen} defaultOpen={false}>
                                 <PopoverTrigger asChild>
                                     <Button
                                         variant={'outline'}
                                         className={cn(
-                                            'w-full pl-3 text-left font-normal mt-2',
+                                            'mt-2 w-full pl-3 text-left font-normal',
                                             errors.order_date && 'text-muted-foreground border-red-500',
                                         )}
                                     >
                                         {data.order_date ? (
                                             format(new Date(data.order_date), 'yyyy-MM-dd')
                                         ) : (
-                                            <span className="text-muted-foreground">Select date</span>
+                                            <span className="text-muted-foreground">Pilih tanggal</span>
                                         )}
                                         <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
                                     </Button>
@@ -189,20 +188,20 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
                             <InputError message={errors.order_date} className="mt-1" />
                         </div>
                         <div className="">
-                            <Label htmlFor="expected_date">Expected Delivery Date</Label>
+                            <Label htmlFor="expected_date">Perkiraan Tanggal Kirim</Label>
                             <Popover open={expectedDateOpen} onOpenChange={setExpectedDateOpen} defaultOpen={false}>
                                 <PopoverTrigger asChild>
                                     <Button
                                         variant={'outline'}
                                         className={cn(
-                                            'w-full pl-3 text-left font-normal mt-2',
+                                            'mt-2 w-full pl-3 text-left font-normal',
                                             errors.expected_date && 'text-muted-foreground border-red-500',
                                         )}
                                     >
                                         {data.expected_date ? (
                                             format(new Date(data.expected_date), 'yyyy-MM-dd')
                                         ) : (
-                                            <span className="text-muted-foreground">Select date</span>
+                                            <span className="text-muted-foreground">Pilih tanggal</span>
                                         )}
                                         <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
                                     </Button>
@@ -231,26 +230,29 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
                         </div>
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="items">Product Items</Label>
+                        <Label htmlFor="items">Item Produk</Label>
                         <div className="overflow-y-auto rounded-md">
                             {selectedProducts.length === 0 ? (
-                                <div className="border-muted-foreground bg-muted-foreground/20 flex h-32 items-center justify-center rounded-md border p-4" onClick={(e) => {
-                                    e.preventDefault();
-                                    // setFocus to supplier
-                                    supplierInputRef.current?.focus()
-                                }}>
-                                    <p className="text-muted-foreground text-center">No items added. Please add items to the purchase order.</p>
+                                <div
+                                    className="border-muted-foreground bg-muted-foreground/20 flex h-32 items-center justify-center rounded-md border p-4"
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        // setFocus to supplier
+                                        supplierInputRef.current?.focus();
+                                    }}
+                                >
+                                    <p className="text-muted-foreground text-center">Belum ada item. Tambahkan item ke PO.</p>
                                 </div>
                             ) : (
                                 <div className="mt-6 max-h-96 space-y-2 overflow-y-auto rounded-md border md:mt-4">
                                     <Table className="w-full">
                                         <TableHeader>
                                             <TableRow>
-                                                <TableHead>Product</TableHead>
-                                                <TableHead>Price (IDR)</TableHead>
-                                                <TableHead>Quantity</TableHead>
-                                                <TableHead>Sub Total</TableHead>
-                                                <TableHead>Actions</TableHead>
+                                                <TableHead>Produk</TableHead>
+                                                <TableHead>Harga (Rp)</TableHead>
+                                                <TableHead>Jumlah</TableHead>
+                                                <TableHead>Subtotal</TableHead>
+                                                <TableHead>Aksi</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
@@ -313,14 +315,14 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
                                     <PopoverTrigger asChild>
                                         <Button size={'sm'} className="">
                                             <PlusIcon className="mr-2 h-4 w-4" />
-                                            Add Item
+                                            Tambah Item
                                         </Button>
                                     </PopoverTrigger>
                                 </div>
                                 <PopoverContent className="w-full p-0" align="end">
                                     <Command>
-                                        <CommandInput placeholder="Search products..." />
-                                        <CommandEmpty>No products found.</CommandEmpty>
+                                        <CommandInput placeholder="Cari produk..." />
+                                        <CommandEmpty>Produk tidak ditemukan.</CommandEmpty>
                                         <CommandList>
                                             {filteredProducts.map((product: Product) => (
                                                 <CommandItem
@@ -342,34 +344,34 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
 
                     <div className="space-y-2">
                         <Label htmlFor="total_price" className="w-full">
-                            Total Price: IDR
+                            Total Harga: Rp
                         </Label>
                         <Input
                             id="total_price"
                             name="total_price"
                             type="text"
-                            placeholder="Total Price"
+                            placeholder="Total Harga"
                             value={formatCurrency(totalPrice)}
                             readOnly
-                            className="bg-blue-600/20 border-b-blue-100 w-full cursor-not-allowed text-right align-middle text-4xl font-semibold tracking-wide"
+                            className="w-full cursor-not-allowed border-b-blue-100 bg-blue-600/20 text-right align-middle text-4xl font-semibold tracking-wide"
                         />
                     </div>
 
                     <div className="space-y-2">
-                        <Label htmlFor="notes">Notes</Label>
+                        <Label htmlFor="notes">Catatan</Label>
                         <Textarea
                             id="notes"
                             name="notes"
                             value={data.notes}
                             onChange={(e) => setData('notes', e.target.value)}
                             className={cn('w-full', errors.notes && 'border-red-500')}
-                            placeholder="Enter any additional notes"
+                            placeholder="Catatan tambahan"
                             rows={4}
                         />
                     </div>
                     <div className="flex justify-end">
                         <Button type="submit" variant="default" disabled={processing}>
-                            Create Purchase Order
+                            Buat PO
                         </Button>
                     </div>
                 </form>

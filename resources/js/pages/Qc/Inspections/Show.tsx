@@ -23,8 +23,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Quality Control', href: '/qc/inspections' },
-    { title: 'Inspections', href: '/qc/inspections' },
+    { title: 'Quality Control (QC)', href: '/qc/inspections' },
+    { title: 'Inspeksi', href: '/qc/inspections' },
     { title: 'Detail', href: '' },
 ];
 
@@ -68,7 +68,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
             {
                 onSuccess: () => {},
                 onError: () => {
-                    toast.error('Failed to start inspection.');
+                    toast.error('Gagal memulai inspeksi.');
                     setStartProcessing(false);
                 },
                 onFinish: () => setStartProcessing(false),
@@ -124,30 +124,30 @@ export default function Show({ inspection, availableChecklists, batch, suggested
     const handleSubmit = () => {
         if (isNonRawMaterial) {
             if (quantityPassed + quantityRejected !== totalReceived) {
-                toast.error(`Quantities must sum to total received (${totalReceived}).`);
+                toast.error(`Jumlah harus sama dengan total diterima (${totalReceived}).`);
                 return;
             }
             if (quantityPassed + quantityRejected === 0) {
-                toast.error('Enter quantities for passed and/or rejected units.');
+                toast.error('Isi jumlah yang lulus dan/atau ditolak.');
                 return;
             }
             if (quantityRejected > 0 && !rejectionReason.trim()) {
-                toast.error('Rejection reason is required when items are rejected.');
+                toast.error('Alasan penolakan wajib diisi jika ada barang ditolak.');
                 return;
             }
         } else {
             if (!overallResult) {
-                toast.error('Select an overall result (Pass or Reject).');
+                toast.error('Pilih hasil akhir (Lulus atau Tolak).');
                 return;
             }
             if (overallResult === 'reject' && !rejectionReason.trim()) {
-                toast.error('Rejection reason is required.');
+                toast.error('Alasan penolakan wajib diisi.');
                 return;
             }
         }
         const unfinished = items.filter((i) => i.result === '' && i.item_name.trim() !== '');
         if (unfinished.length > 0) {
-            toast.error('All checklist items must have a result selected.');
+            toast.error('Semua item checklist harus punya hasil.');
             return;
         }
 
@@ -177,7 +177,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
             {
                 onSuccess: () => {},
                 onError: () => {
-                    toast.error('Failed to submit inspection.');
+                    toast.error('Gagal mengirim hasil inspeksi.');
                     setSubmitProcessing(false);
                 },
                 onFinish: () => setSubmitProcessing(false),
@@ -214,7 +214,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                     },
                     onError: (errors) => {
                         setApproveErrors(errors);
-                        toast.error('Failed to approve inspection.');
+                        toast.error('Gagal menyetujui inspeksi.');
                         reject(errors);
                     },
                 },
@@ -223,13 +223,13 @@ export default function Show({ inspection, availableChecklists, batch, suggested
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={`QC Inspection #${inspection.id}`} />
+            <Head title={`Inspeksi QC #${inspection.id}`} />
             <ContainerLayout>
                 <PageHeader
                     title={
                         <span className="flex items-center gap-2">
                             <ClipboardCheck className="h-6 w-6" />
-                            Inspection #{inspection.id}
+                            Inspeksi #{inspection.id}
                         </span>
                     }
                     badge={
@@ -245,7 +245,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                     <Card>
                         <CardContent>
                             <DetailList>
-                                <DetailField label="Receive Order">
+                                <DetailField label="Penerimaan Barang">
                                     {inspection.receive_order ? (
                                         <Link href={route('receive-orders.show', inspection.receive_order_id)} className="hover:underline">
                                             {inspection.receive_order.receive_number}
@@ -264,23 +264,23 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                         </Link>
                                     ) : null}
                                 </DetailField>
-                                <DetailField label="Receive Date" icon={CalendarIcon}>
+                                <DetailField label="Tanggal Terima" icon={CalendarIcon}>
                                     {formatDate(inspection.receive_order?.receive_date)}
                                 </DetailField>
-                                <DetailField label="Product" icon={Package}>
+                                <DetailField label="Produk" icon={Package}>
                                     {product?.name}
                                     {product?.sku && <span className="text-muted-foreground block text-xs font-normal">{product.sku}</span>}
                                 </DetailField>
-                                <DetailField label="Qty Received">
+                                <DetailField label="Qty Diterima">
                                     {formatQuantity(inspection.receive_order_item?.quantity_received, product?.unit)}
                                 </DetailField>
-                                <DetailField label="Location" icon={MapPin}>
+                                <DetailField label="Lokasi" icon={MapPin}>
                                     {inspection.receive_order_item?.location?.name}
                                 </DetailField>
-                                <DetailField label="Inspector" icon={User}>
-                                    {inspection.inspector?.name ?? <span className="text-muted-foreground font-normal italic">Unassigned</span>}
+                                <DetailField label="Inspektur" icon={User}>
+                                    {inspection.inspector?.name ?? <span className="text-muted-foreground font-normal italic">Belum ditugaskan</span>}
                                 </DetailField>
-                                <DetailField label="Inspection Date" icon={CalendarIcon}>
+                                <DetailField label="Tanggal Inspeksi" icon={CalendarIcon}>
                                     {formatDate(inspection.inspection_date)}
                                 </DetailField>
                                 {inspection.checklist && <DetailField label="Checklist">{inspection.checklist.name}</DetailField>}
@@ -292,18 +292,18 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                     {inspection.status === 'pending' && (
                         <Card>
                             <CardHeader>
-                                <CardTitle>Start Inspection</CardTitle>
-                                <CardDescription>Assign a checklist (optional) and begin the QC process.</CardDescription>
+                                <CardTitle>Mulai Inspeksi</CardTitle>
+                                <CardDescription>Pilih checklist (opsional) lalu mulai proses QC.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <div className="space-y-1">
-                                    <Label htmlFor="start_checklist">Checklist (optional)</Label>
+                                    <Label htmlFor="start_checklist">Checklist (opsional)</Label>
                                     <Select value={startChecklistId} onValueChange={(v) => setStartChecklistId(v === '__none__' ? '' : v)}>
                                         <SelectTrigger id="start_checklist">
-                                            <SelectValue placeholder="No checklist (freeform)" />
+                                            <SelectValue placeholder="Tanpa checklist (bebas)" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="__none__">No checklist (freeform)</SelectItem>
+                                            <SelectItem value="__none__">Tanpa checklist (bebas)</SelectItem>
                                             {availableChecklists.map((cl) => (
                                                 <SelectItem key={cl.id} value={String(cl.id)}>
                                                     {cl.name}
@@ -317,19 +317,19 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                 </div>
 
                                 <div className="space-y-1">
-                                    <Label htmlFor="start_notes">Notes (optional)</Label>
+                                    <Label htmlFor="start_notes">Catatan (opsional)</Label>
                                     <Textarea
                                         id="start_notes"
                                         value={startNotes}
                                         onChange={(e) => setStartNotes(e.target.value)}
-                                        placeholder="Any notes before starting..."
+                                        placeholder="Catatan sebelum mulai..."
                                         rows={3}
                                     />
                                 </div>
 
                                 <div className="flex justify-end">
                                     <Button onClick={handleStart} disabled={startProcessing}>
-                                        {startProcessing ? 'Starting...' : 'Start Inspection'}
+                                        {startProcessing ? 'Memulai...' : 'Mulai Inspeksi'}
                                     </Button>
                                 </div>
                             </CardContent>
@@ -344,14 +344,16 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                 <CardHeader>
                                     <div className="flex items-center justify-between">
                                         <div>
-                                            <CardTitle>{isChecklist ? inspection.checklist?.name : 'Inspection Items'}</CardTitle>
+                                            <CardTitle>{isChecklist ? inspection.checklist?.name : 'Item Inspeksi'}</CardTitle>
                                             <CardDescription>
-                                                {isChecklist ? 'Rate each checklist item below.' : 'Add items to inspect and rate them.'}
+                                                {isChecklist
+                                                    ? 'Beri hasil untuk setiap item checklist.'
+                                                    : 'Tambahkan item yang diperiksa lalu beri hasilnya.'}
                                             </CardDescription>
                                         </div>
                                         {!isChecklist && (
                                             <Button type="button" variant="outline" size="sm" onClick={addFreeformItem}>
-                                                + Add Item
+                                                + Tambah Item
                                             </Button>
                                         )}
                                     </div>
@@ -370,7 +372,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                         )}
                                                         {inspection.checklist?.items?.[index]?.is_required && (
                                                             <span className="mt-1 inline-block rounded bg-red-50 px-1.5 py-0.5 text-xs text-red-600">
-                                                                Required
+                                                                Wajib
                                                             </span>
                                                         )}
                                                     </div>
@@ -379,7 +381,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                         <input
                                                             type="text"
                                                             className="border-input bg-background w-full rounded-md border px-3 py-1.5 text-sm focus:ring-1 focus:ring-blue-500 focus:outline-none"
-                                                            placeholder="Item name..."
+                                                            placeholder="Nama item..."
                                                             value={item.item_name}
                                                             onChange={(e) => setItemField(index, 'item_name', e.target.value)}
                                                         />
@@ -399,7 +401,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
 
                                             {/* Pass / Fail / N/A buttons */}
                                             <div className="mb-3 flex items-center gap-2">
-                                                <Label className="text-muted-foreground text-xs">Result:</Label>
+                                                <Label className="text-muted-foreground text-xs">Hasil:</Label>
                                                 {(['pass', 'fail', 'na'] as const).map((r) => (
                                                     <button
                                                         key={r}
@@ -422,7 +424,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
 
                                             {/* Item notes */}
                                             <Textarea
-                                                placeholder="Notes for this item (optional)..."
+                                                placeholder="Catatan item ini (opsional)..."
                                                 value={item.notes}
                                                 onChange={(e) => setItemField(index, 'notes', e.target.value)}
                                                 rows={2}
@@ -436,23 +438,22 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                             {/* Overall Result */}
                             <Card>
                                 <CardHeader>
-                                    <CardTitle>Overall Result</CardTitle>
-                                    <CardDescription>Final determination for this inspection.</CardDescription>
+                                    <CardTitle>Hasil Akhir</CardTitle>
+                                    <CardDescription>Keputusan akhir inspeksi ini.</CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
                                     {/* Pass / Reject or Quantity Distribution */}
                                     {isNonRawMaterial ? (
                                         <div className="space-y-4">
                                             <div className="space-y-2">
-                                                <Label>Quantity Distribution *</Label>
+                                                <Label>Pembagian Jumlah *</Label>
                                                 <p className="text-muted-foreground text-sm">
-                                                    Total received: <strong>{totalReceived}</strong> units. Allocate all units between passed and
-                                                    rejected.
+                                                    Total diterima: <strong>{totalReceived}</strong> unit. Bagi semua unit ke lulus dan ditolak.
                                                 </p>
                                                 <div className="grid grid-cols-2 gap-4">
                                                     <div className="space-y-1">
                                                         <Label htmlFor="qty_passed" className="text-green-700">
-                                                            Qty Passed
+                                                            Qty Lulus
                                                         </Label>
                                                         <Input
                                                             id="qty_passed"
@@ -470,7 +471,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                     </div>
                                                     <div className="space-y-1">
                                                         <Label htmlFor="qty_rejected" className="text-red-700">
-                                                            Qty Rejected
+                                                            Qty Ditolak
                                                         </Label>
                                                         <Input
                                                             id="qty_rejected"
@@ -489,7 +490,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                 </div>
                                                 {/* Auto-derived result indicator */}
                                                 <div className="flex items-center gap-2 pt-1">
-                                                    <span className="text-muted-foreground text-sm">Derived result:</span>
+                                                    <span className="text-muted-foreground text-sm">Hasil:</span>
                                                     {quantityPassed + quantityRejected === totalReceived && totalReceived > 0 ? (
                                                         <span
                                                             className={`inline-flex items-center rounded px-2.5 py-0.5 text-xs font-medium ${
@@ -500,13 +501,13 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                                       : 'bg-orange-100 text-orange-800'
                                                             }`}
                                                         >
-                                                            {quantityRejected === 0 ? 'Pass' : quantityPassed === 0 ? 'Reject' : 'Partial Pass'}
+                                                            {quantityRejected === 0 ? 'Lulus' : quantityPassed === 0 ? 'Tolak' : 'Lulus Sebagian'}
                                                         </span>
                                                     ) : (
                                                         <span className="text-muted-foreground text-xs italic">
                                                             {quantityPassed + quantityRejected < totalReceived
-                                                                ? `${totalReceived - quantityPassed - quantityRejected} unit(s) unaccounted`
-                                                                : 'Total exceeds received'}
+                                                                ? `${totalReceived - quantityPassed - quantityRejected} unit belum dibagi`
+                                                                : 'Total melebihi yang diterima'}
                                                         </span>
                                                     )}
                                                 </div>
@@ -515,7 +516,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                     ) : (
                                         /* Existing Pass/Reject toggle for RM products */
                                         <div className="space-y-2">
-                                            <Label>Overall Result *</Label>
+                                            <Label>Hasil Akhir *</Label>
                                             <div className="flex gap-3">
                                                 <button
                                                     type="button"
@@ -527,7 +528,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                     }`}
                                                 >
                                                     <CheckCircle2 className="h-4 w-4" />
-                                                    Pass
+                                                    Lulus
                                                 </button>
                                                 <button
                                                     type="button"
@@ -539,7 +540,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                     }`}
                                                 >
                                                     <XCircle className="h-4 w-4" />
-                                                    Reject
+                                                    Tolak
                                                 </button>
                                             </div>
                                         </div>
@@ -549,13 +550,13 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                     {(isNonRawMaterial ? quantityRejected > 0 : overallResult === 'reject') && (
                                         <div className="space-y-1">
                                             <Label htmlFor="rejection_reason">
-                                                Rejection Reason <span className="text-red-500">*</span>
+                                                Alasan Penolakan <span className="text-red-500">*</span>
                                             </Label>
                                             <Textarea
                                                 id="rejection_reason"
                                                 value={rejectionReason}
                                                 onChange={(e) => setRejectionReason(e.target.value)}
-                                                placeholder="Describe the reason for rejection..."
+                                                placeholder="Jelaskan alasan penolakan..."
                                                 rows={3}
                                             />
                                         </div>
@@ -563,12 +564,12 @@ export default function Show({ inspection, availableChecklists, batch, suggested
 
                                     {/* Overall notes */}
                                     <div className="space-y-1">
-                                        <Label htmlFor="submit_notes">Overall Notes (optional)</Label>
+                                        <Label htmlFor="submit_notes">Catatan Umum (opsional)</Label>
                                         <Textarea
                                             id="submit_notes"
                                             value={submitNotes}
                                             onChange={(e) => setSubmitNotes(e.target.value)}
-                                            placeholder="Any additional notes..."
+                                            placeholder="Catatan tambahan..."
                                             rows={3}
                                         />
                                     </div>
@@ -585,18 +586,18 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                             }
                                         >
                                             {submitProcessing
-                                                ? 'Submitting...'
+                                                ? 'Mengirim...'
                                                 : isNonRawMaterial
                                                   ? quantityRejected === 0
-                                                      ? 'Submit — Pass All'
+                                                      ? 'Kirim — Lulus Semua'
                                                       : quantityPassed === 0
-                                                        ? 'Submit — Reject All'
-                                                        : 'Submit — Partial Pass'
+                                                        ? 'Kirim — Tolak Semua'
+                                                        : 'Kirim — Lulus Sebagian'
                                                   : overallResult === 'reject'
-                                                    ? 'Submit — Reject'
+                                                    ? 'Kirim — Tolak'
                                                     : overallResult === 'pass'
-                                                      ? 'Submit — Pass'
-                                                      : 'Submit Inspection'}
+                                                      ? 'Kirim — Lulus'
+                                                      : 'Kirim Hasil Inspeksi'}
                                         </Button>
                                     </div>
                                 </CardContent>
@@ -612,12 +613,12 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                             {/* Summary card */}
                             <Card>
                                 <CardHeader>
-                                    <CardTitle>Inspection Summary</CardTitle>
+                                    <CardTitle>Ringkasan Inspeksi</CardTitle>
                                 </CardHeader>
                                 <CardContent className="space-y-12">
                                     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                                         <div>
-                                            <p className="text-muted-foreground text-sm font-medium">Final Result</p>
+                                            <p className="text-muted-foreground text-sm font-medium">Hasil Akhir</p>
                                             <div className="mt-1">
                                                 <StatusBadge domain="qc_inspection" status={inspection.status} />
                                             </div>
@@ -625,28 +626,28 @@ export default function Show({ inspection, availableChecklists, batch, suggested
 
                                         {inspection.inspector && (
                                             <div>
-                                                <p className="text-muted-foreground text-sm font-medium">Inspected By</p>
+                                                <p className="text-muted-foreground text-sm font-medium">Diperiksa Oleh</p>
                                                 <p className="mt-1 text-sm">{inspection.inspector.name}</p>
                                             </div>
                                         )}
 
                                         {inspection.inspection_date && (
                                             <div>
-                                                <p className="text-muted-foreground text-sm font-medium">Inspection Date</p>
+                                                <p className="text-muted-foreground text-sm font-medium">Tanggal Inspeksi</p>
                                                 <p className="mt-1 text-sm">{formatDateTime(inspection.inspection_date)}</p>
                                             </div>
                                         )}
 
                                         {inspection.approver && (
                                             <div>
-                                                <p className="text-muted-foreground text-sm font-medium">Approved By</p>
+                                                <p className="text-muted-foreground text-sm font-medium">Disetujui Oleh</p>
                                                 <p className="mt-1 text-sm">{inspection.approver.name}</p>
                                             </div>
                                         )}
 
                                         {inspection.notes && (
                                             <div className="sm:col-span-2">
-                                                <p className="text-muted-foreground text-sm font-medium">Notes</p>
+                                                <p className="text-muted-foreground text-sm font-medium">Catatan</p>
                                                 <p className="mt-1 text-sm">{inspection.notes}</p>
                                             </div>
                                         )}
@@ -654,11 +655,11 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                         {(inspection.quantity_passed != null || inspection.quantity_rejected != null) && (
                                             <>
                                                 <div>
-                                                    <p className="text-muted-foreground text-sm font-medium">Qty Passed</p>
+                                                    <p className="text-muted-foreground text-sm font-medium">Qty Lulus</p>
                                                     <p className="mt-1 text-sm font-medium text-green-700">{inspection.quantity_passed ?? '-'}</p>
                                                 </div>
                                                 <div>
-                                                    <p className="text-muted-foreground text-sm font-medium">Qty Rejected</p>
+                                                    <p className="text-muted-foreground text-sm font-medium">Qty Ditolak</p>
                                                     <p className="mt-1 text-sm font-medium text-red-700">{inspection.quantity_rejected ?? '-'}</p>
                                                 </div>
                                             </>
@@ -666,7 +667,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
 
                                         {(inspection.status === 'reject' || inspection.status === 'partial_pass') && inspection.rejection_reason && (
                                             <div className="sm:col-span-3">
-                                                <p className="text-sm font-medium text-red-600">Rejection Reason</p>
+                                                <p className="text-sm font-medium text-red-600">Alasan Penolakan</p>
                                                 <p className="mt-1 rounded-md border p-3 text-sm">{inspection.rejection_reason}</p>
                                             </div>
                                         )}
@@ -677,10 +678,10 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                             {(inspection.status === 'pass' || inspection.status === 'partial_pass') && inspection.approval?.status !== 'approved' && (
                                 <Card>
                                     <CardHeader>
-                                        <CardTitle>Approve and Put Into Stock</CardTitle>
+                                        <CardTitle>Setujui dan Masukkan ke Stok</CardTitle>
                                         <CardDescription>
-                                            {formatQuantity(quantityToStock, product?.unit)} goes into stock at{' '}
-                                            {inspection.receive_order_item?.location?.name ?? 'the receiving location'}.
+                                            {formatQuantity(quantityToStock, product?.unit)} masuk ke stok di{' '}
+                                            {inspection.receive_order_item?.location?.name ?? 'lokasi penerimaan'}.
                                         </CardDescription>
                                     </CardHeader>
                                     <CardContent className="space-y-4">
@@ -693,28 +694,28 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                     </SelectTrigger>
                                                     <SelectContent>
                                                         <SelectItem value={NEW_BATCH}>
-                                                            New batch{suggestedBatchNumber ? ` (${suggestedBatchNumber})` : ''}
+                                                            Batch baru{suggestedBatchNumber ? ` (${suggestedBatchNumber})` : ''}
                                                         </SelectItem>
                                                         {batch.map((item) => (
                                                             <SelectItem key={item.id} value={String(item.id)}>
                                                                 {item.batch_number}
                                                                 <span className="text-muted-foreground ml-1 text-xs">
-                                                                    {item.expiry_date ? `exp. ${formatDate(item.expiry_date)}` : 'no expiry'}
+                                                                    {item.expiry_date
+                                                                        ? `kedaluwarsa ${formatDate(item.expiry_date)}`
+                                                                        : 'tanpa kedaluwarsa'}
                                                                 </span>
                                                             </SelectItem>
                                                         ))}
                                                     </SelectContent>
                                                 </Select>
                                                 <p className="text-muted-foreground text-xs">
-                                                    {selectedBatch
-                                                        ? 'The passed quantity is added to this existing batch.'
-                                                        : 'The batch number is assigned when you approve.'}
+                                                    {selectedBatch ? 'Jumlah lulus ditambahkan ke batch ini.' : 'No. batch diberikan saat disetujui.'}
                                                 </p>
                                                 <InputError message={approveErrors.batch_id} />
                                             </div>
                                             {!selectedBatch && (
                                                 <div className="space-y-2">
-                                                    <Label htmlFor="minimum_quantity">Minimum Stock Quantity</Label>
+                                                    <Label htmlFor="minimum_quantity">Stok Minimum</Label>
                                                     <Input
                                                         id="minimum_quantity"
                                                         type="number"
@@ -729,7 +730,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                         {!selectedBatch && (
                                             <div className="grid gap-4 md:grid-cols-2">
                                                 <div className="space-y-2">
-                                                    <Label htmlFor="manufacture_date">Manufacture Date</Label>
+                                                    <Label htmlFor="manufacture_date">Tanggal Produksi</Label>
                                                     <Input
                                                         id="manufacture_date"
                                                         type="date"
@@ -740,7 +741,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                     <InputError message={approveErrors.manufacture_date} />
                                                 </div>
                                                 <div className="space-y-2">
-                                                    <Label htmlFor="expiry_date">Expiry Date</Label>
+                                                    <Label htmlFor="expiry_date">Tanggal Kedaluwarsa</Label>
                                                     <Input
                                                         id="expiry_date"
                                                         type="date"
@@ -749,18 +750,18 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                                         onChange={(e) => setExpiryDate(e.target.value)}
                                                     />
                                                     <p className="text-muted-foreground text-xs">
-                                                        Used to pick stock first-expiry-first-out. Left blank, it is worked out from the manufacture
-                                                        date when one is given.
+                                                        Dipakai untuk mengambil stok yang paling dulu kedaluwarsa (FEFO). Jika kosong, dihitung dari
+                                                        tanggal produksi bila diisi.
                                                     </p>
                                                     <InputError message={approveErrors.expiry_date} />
                                                 </div>
                                             </div>
                                         )}
                                         <div className="space-y-2">
-                                            <Label htmlFor="approval_notes">Notes</Label>
+                                            <Label htmlFor="approval_notes">Catatan</Label>
                                             <Textarea
                                                 id="approval_notes"
-                                                placeholder="Optional"
+                                                placeholder="Opsional"
                                                 value={approvalNotes}
                                                 onChange={(e) => setApprovalNotes(e.target.value)}
                                             />
@@ -768,26 +769,26 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                         </div>
                                         <div className="flex justify-end border-t pt-4">
                                             <Button onClick={() => setApproveDialogOpen(true)} disabled={submitProcessing}>
-                                                Approve QC Result
+                                                Setujui Hasil QC
                                             </Button>
                                         </div>
                                         <ConfirmDialog
                                             open={approveDialogOpen}
                                             onOpenChange={setApproveDialogOpen}
-                                            title="Approve and put into stock?"
-                                            description="This adds the quantity below to stock. It cannot be undone."
-                                            confirmLabel="Approve"
+                                            title="Setujui dan masukkan ke stok?"
+                                            description="Jumlah di bawah akan masuk ke stok. Tindakan ini tidak bisa dibatalkan."
+                                            confirmLabel="Setujui"
                                             onConfirm={handleApprove}
                                         >
                                             <DetailList className="sm:grid-cols-2 lg:grid-cols-2">
-                                                <DetailField label="Product">{product?.name}</DetailField>
-                                                <DetailField label="Quantity">{formatQuantity(quantityToStock, product?.unit)}</DetailField>
-                                                <DetailField label="Location">{inspection.receive_order_item?.location?.name}</DetailField>
+                                                <DetailField label="Produk">{product?.name}</DetailField>
+                                                <DetailField label="Jumlah">{formatQuantity(quantityToStock, product?.unit)}</DetailField>
+                                                <DetailField label="Lokasi">{inspection.receive_order_item?.location?.name}</DetailField>
                                                 <DetailField label="Batch">
                                                     {selectedBatch?.batch_number ??
-                                                        `New batch${suggestedBatchNumber ? ` ${suggestedBatchNumber}` : ''}`}
+                                                        `Batch baru${suggestedBatchNumber ? ` ${suggestedBatchNumber}` : ''}`}
                                                 </DetailField>
-                                                <DetailField label="Expiry">
+                                                <DetailField label="Kedaluwarsa">
                                                     {selectedBatch
                                                         ? formatDate(selectedBatch.expiry_date)
                                                         : expiryDate
@@ -803,13 +804,13 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                             {inspection.approval?.approved_by && (
                                 <Card>
                                     <CardHeader>
-                                        <CardTitle>Approval Result</CardTitle>
-                                        <CardDescription>Approved by {inspection.approval?.approver?.name}</CardDescription>
+                                        <CardTitle>Hasil Persetujuan</CardTitle>
+                                        <CardDescription>Disetujui oleh {inspection.approval?.approver?.name}</CardDescription>
                                     </CardHeader>
                                     <CardContent>
                                         <DetailList>
-                                            <DetailField label="Approved At">{formatDateTime(inspection.approval?.approved_at)}</DetailField>
-                                            <DetailField label="Approved By">{inspection.approval?.approver?.name}</DetailField>
+                                            <DetailField label="Disetujui Pada">{formatDateTime(inspection.approval?.approved_at)}</DetailField>
+                                            <DetailField label="Disetujui Oleh">{inspection.approval?.approver?.name}</DetailField>
                                         </DetailList>
                                     </CardContent>
                                 </Card>
@@ -819,17 +820,17 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                             {inspection.results && inspection.results.length > 0 && (
                                 <Card>
                                     <CardHeader>
-                                        <CardTitle>Check Results</CardTitle>
-                                        <CardDescription>{inspection.results.length} item(s) inspected.</CardDescription>
+                                        <CardTitle>Hasil Pemeriksaan</CardTitle>
+                                        <CardDescription>{inspection.results.length} item diperiksa.</CardDescription>
                                     </CardHeader>
                                     <CardContent>
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
                                                     <TableHead>#</TableHead>
-                                                    <TableHead>Check Item</TableHead>
-                                                    <TableHead className="text-center">Result</TableHead>
-                                                    <TableHead>Notes</TableHead>
+                                                    <TableHead>Item Pemeriksaan</TableHead>
+                                                    <TableHead className="text-center">Hasil</TableHead>
+                                                    <TableHead>Catatan</TableHead>
                                                 </TableRow>
                                             </TableHeader>
                                             <TableBody>

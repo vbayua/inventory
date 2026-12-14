@@ -26,25 +26,25 @@ import {
 } from 'lucide-react';
 import { SubmitEventHandler, useEffect, useState } from 'react';
 
+import ContainerFormLayout from '@/components/container-form-layout';
+import OperationCardSkeleton from '@/components/operations/operation-card-skeleton';
+import PageHeader from '@/components/page-header';
 import { ButtonGroup } from '@/components/ui/button-group';
+import { Input } from '@/components/ui/input';
 import useOperationForm from '@/hooks/use-operation-form';
 import { toast } from 'sonner';
 import InboundSection from './page-components/Create/InboundSection';
 import OutboundSection from './page-components/Create/OutboundSection';
-import TransferSection from './page-components/Create/TransferSection';
-import ContainerFormLayout from '@/components/container-form-layout';
-import PageHeader from '@/components/page-header';
 import ReturnSection from './page-components/Create/ReturnSection';
-import { Input } from '@/components/ui/input';
-import OperationCardSkeleton from '@/components/operations/operation-card-skeleton';
+import TransferSection from './page-components/Create/TransferSection';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Operations',
+        title: 'Operasi',
         href: '/operations',
     },
     {
-        title: 'Create New Operation',
+        title: 'Operasi Baru',
         href: '/operations/create',
     },
 ];
@@ -52,10 +52,10 @@ const breadcrumbs: BreadcrumbItem[] = [
 type OperationType = 'outbound' | 'inbound' | 'adjustment' | 'transfer' | 'return';
 
 const operationTypes = [
-    { value: 'inbound', label: 'Stock In', description: 'Stock arrives outside a purchase order.', icon: ArrowDownToLine },
-    { value: 'outbound', label: 'Stock Out', description: 'Stock leaves, e.g. used or sent out.', icon: ArrowUpFromLine },
-    { value: 'transfer', label: 'Transfer', description: 'Move stock between locations.', icon: ArrowLeftRight },
-    { value: 'return', label: 'Return', description: 'Stock comes back into a location.', icon: Undo2 },
+    { value: 'inbound', label: 'Stok Masuk', description: 'Stok masuk di luar PO.', icon: ArrowDownToLine },
+    { value: 'outbound', label: 'Stok Keluar', description: 'Stok keluar, mis. dipakai atau dikirim.', icon: ArrowUpFromLine },
+    { value: 'transfer', label: 'Pindah Stok', description: 'Pindahkan stok antar lokasi.', icon: ArrowLeftRight },
+    { value: 'return', label: 'Retur', description: 'Stok kembali ke lokasi.', icon: Undo2 },
 ] as const satisfies { value: OperationType; label: string; description: string; icon: LucideIcon }[];
 
 type OperationProps = {
@@ -67,18 +67,9 @@ type OperationProps = {
     units?: Unit[];
     stockQuery?: Stock;
     operationType?: OperationType;
-}
+};
 
-export default function Create({
-    stocks,
-    products,
-    warehouses,
-    locations,
-    batches,
-    units,
-    stockQuery,
-    operationType,
-}: OperationProps) {
+export default function Create({ stocks, products, warehouses, locations, batches, units, stockQuery, operationType }: OperationProps) {
     const stock = {
         data: stockQuery ?? undefined,
     };
@@ -160,12 +151,12 @@ export default function Create({
         }
 
         const typeLabel = operationTypes.find((type) => type.value === operationTypeData)?.label ?? operationTypeData;
-        const what = `${formatQuantity(quantity, form.data.unit)} of ${form.selectedProduct.name}, batch ${form.selectedBatch.batch_number}`;
+        const what = `${formatQuantity(quantity, form.data.unit)} ${form.selectedProduct.name}, batch ${form.selectedBatch.batch_number}`;
         const isTransfer = operationTypeData === 'transfer';
         const sourceId = isTransfer ? form.data.source_location : form.data.location;
         const place = isTransfer
-            ? `from ${locationName(form.data.source_location) ?? '?'} to ${locationName(form.data.destination_location) ?? '?'}`
-            : `at ${locationName(form.data.location) ?? '?'}`;
+            ? `dari ${locationName(form.data.source_location) ?? '?'} ke ${locationName(form.data.destination_location) ?? '?'}`
+            : `di ${locationName(form.data.location) ?? '?'}`;
         const isOutgoing = operationTypeData === 'outbound' || isTransfer;
         const available = sourceId ? availableAt(sourceId) : null;
 
@@ -173,7 +164,7 @@ export default function Create({
             sentence: `${typeLabel}: ${what} ${place}.`,
             availableText:
                 isOutgoing && available !== null
-                    ? `Available there: ${formatQuantity(available, form.data.unit)}. Left after this: ${formatQuantity(Math.max(available - quantity, 0), form.data.unit)}.`
+                    ? `Tersedia di sana: ${formatQuantity(available, form.data.unit)}. Sisa setelah ini: ${formatQuantity(Math.max(available - quantity, 0), form.data.unit)}.`
                     : null,
             exceedsAvailable: isOutgoing && available !== null && quantity > available,
         };
@@ -184,56 +175,58 @@ export default function Create({
     const [datePopoverOpen, setDatePopoverOpen] = useState(false);
 
     useEffect(() => {
-        if(productDialogOpen && !products) {
-            router.reload({only: ['products']});
+        if (productDialogOpen && !products) {
+            router.reload({ only: ['products'] });
         }
-    }, [products, productDialogOpen])
+    }, [products, productDialogOpen]);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Create Operation" />
+            <Head title="Buat Operasi" />
             <ContainerFormLayout>
                 <Deferred
                     data="stocks"
                     fallback={<OperationCardSkeleton />}
                     rescue={({ reloading }) => (
                         <div>
-                            <p>Failed to load Stocks.</p>
-                            <Button disabled={reloading} onClick={() => router.reload()}>Retry</Button>
+                            <p>Gagal memuat stok.</p>
+                            <Button disabled={reloading} onClick={() => router.reload()}>
+                                Coba Lagi
+                            </Button>
                         </div>
                     )}
                 >
-                <form onSubmit={createOperation} className="mb-6 space-y-6">
-                    <PageHeader title="Operasi Stok" description="Choose what is happening to the stock, then fill in the details." />
+                    <form onSubmit={createOperation} className="mb-6 space-y-6">
+                        <PageHeader title="Operasi Stok" description="Pilih jenis operasi, lalu isi detailnya." />
 
-                    <div role="radiogroup" aria-label="Operation type" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                        {operationTypes.map((type) => {
-                            const isSelected = type.value === operationTypeData;
+                        <div role="radiogroup" aria-label="Jenis operasi" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                            {operationTypes.map((type) => {
+                                const isSelected = type.value === operationTypeData;
 
-                            return (
-                                <button
-                                    key={type.value}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={isSelected}
-                                    onClick={() => toggleOperationType(type.value)}
-                                    className={cn(
-                                        'hover:bg-muted/50 focus-visible:ring-ring flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none',
-                                        isSelected && 'border-primary bg-primary/5',
-                                    )}
-                                >
-                                    <span className="flex items-center gap-2 text-sm font-medium">
-                                        <type.icon className={cn('h-4 w-4', isSelected ? 'text-primary' : 'text-muted-foreground')} />
-                                        {type.label}
-                                    </span>
-                                    <span className="text-muted-foreground text-xs">{type.description}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                    {/*ADJUSTMENT SECTION*/}
+                                return (
+                                    <button
+                                        key={type.value}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={isSelected}
+                                        onClick={() => toggleOperationType(type.value)}
+                                        className={cn(
+                                            'hover:bg-muted/50 focus-visible:ring-ring flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none',
+                                            isSelected && 'border-primary bg-primary/5',
+                                        )}
+                                    >
+                                        <span className="flex items-center gap-2 text-sm font-medium">
+                                            <type.icon className={cn('h-4 w-4', isSelected ? 'text-primary' : 'text-muted-foreground')} />
+                                            {type.label}
+                                        </span>
+                                        <span className="text-muted-foreground text-xs">{type.description}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {/*ADJUSTMENT SECTION*/}
 
-                    {/*END OF ADJUSTMENT SECTION*/}
+                        {/*END OF ADJUSTMENT SECTION*/}
 
                         <div
                             className={cn(
@@ -244,7 +237,7 @@ export default function Create({
                             <Field>
                                 <FieldLabel className="flex items-center gap-2">
                                     <PackageIcon className="text-primary w-4" />
-                                    Product
+                                    Produk
                                 </FieldLabel>
                                 <div className="flex items-center gap-2">
                                     {/*<Input
@@ -252,33 +245,35 @@ export default function Create({
                                         className={cn('w-full', form.errors.product && 'text-muted-foreground border-red-500')}
                                         onClick={() => setProductDialogOpen(true)}
                                         readOnly
-                                        value={form.selectedProduct ? `${form.selectedProduct?.sku} ${form.selectedProduct?.name}` : 'No Product Selected'}
+                                        value={form.selectedProduct ? `${form.selectedProduct?.sku} ${form.selectedProduct?.name}` : 'Belum ada produk dipilih'}
                                         />*/}
-                                <Popover open={productDialogOpen} onOpenChange={setProductDialogOpen}>
-                                    <PopoverTrigger asChild>
-                                        <Input
-                                            type="text"
-                                            className={cn('w-full', form.errors.product && 'text-muted-foreground border-red-500')}
-                                            onClick={() => setProductDialogOpen(true)}
-                                            readOnly
-                                            value={form.selectedProduct ? `${form.selectedProduct?.sku} ${form.selectedProduct?.name}` : 'No Product Selected'}
-                                        />
-                                    </PopoverTrigger>
-                                    <PopoverContent>
-                                        <SelectCommand
-                                            lists={products}
-                                            onSelect={(item) => {
-                                                setProductDialogOpen(false);
-                                                handleProductSelect(item);
-                                            }}
-                                            defaultValue={form.selectedProduct}
-                                            getKey={(item) => item.id}
-                                            getLabel={(item) => `${item.sku} ${item.name}`}
-                                        />
-
-                                    </PopoverContent>
+                                    <Popover open={productDialogOpen} onOpenChange={setProductDialogOpen}>
+                                        <PopoverTrigger asChild>
+                                            <Input
+                                                type="text"
+                                                className={cn('w-full', form.errors.product && 'text-muted-foreground border-red-500')}
+                                                onClick={() => setProductDialogOpen(true)}
+                                                readOnly
+                                                value={
+                                                    form.selectedProduct
+                                                        ? `${form.selectedProduct?.sku} ${form.selectedProduct?.name}`
+                                                        : 'Belum ada produk dipilih'
+                                                }
+                                            />
+                                        </PopoverTrigger>
+                                        <PopoverContent>
+                                            <SelectCommand
+                                                lists={products}
+                                                onSelect={(item) => {
+                                                    setProductDialogOpen(false);
+                                                    handleProductSelect(item);
+                                                }}
+                                                defaultValue={form.selectedProduct}
+                                                getKey={(item) => item.id}
+                                                getLabel={(item) => `${item.sku} ${item.name}`}
+                                            />
+                                        </PopoverContent>
                                     </Popover>
-
                                 </div>
                                 {/*<ProductSelectDialog
                                     products={products}
@@ -320,17 +315,16 @@ export default function Create({
                                                 placeholder="Cari batch..."
                                                 emptyText={
                                                     <>
-                                                        <span>Tidak ada batch untuk product yang dipilih</span>
+                                                        <span>Tidak ada batch untuk produk yang dipilih</span>
                                                         <br />
                                                         <Button
                                                             variant={'link'}
                                                             onClick={() => {
-                                                                window.open(route('batch.create', { product: form.selectedProduct?.id }), '_blank')
-
+                                                                window.open(route('batch.create', { product: form.selectedProduct?.id }), '_blank');
                                                             }}
                                                             type="button"
                                                         >
-                                                            Register Batch Baru?
+                                                            Daftarkan batch baru?
                                                         </Button>
                                                     </>
                                                 }
@@ -338,8 +332,8 @@ export default function Create({
                                                     <span className="flex w-full flex-col">
                                                         <span>{item.batch_number}</span>
                                                         <span className="text-muted-foreground text-xs">
-                                                            {formatQuantity(availableInBatch(item.id))} on hand ·{' '}
-                                                            {item.expiry_date ? `exp. ${formatDate(item.expiry_date)}` : 'no expiry'}
+                                                            {formatQuantity(availableInBatch(item.id))} tersedia ·{' '}
+                                                            {item.expiry_date ? `kedaluwarsa ${formatDate(item.expiry_date)}` : 'tanpa kedaluwarsa'}
                                                         </span>
                                                     </span>
                                                 )}
@@ -351,7 +345,9 @@ export default function Create({
                         </div>
 
                         {/*TRANSFER SECTION*/}
-                        {operationTypeData === 'transfer' && <TransferSection form={form} warehouses={warehouses ?? []} locations={locations ?? []} />}
+                        {operationTypeData === 'transfer' && (
+                            <TransferSection form={form} warehouses={warehouses ?? []} locations={locations ?? []} />
+                        )}
                         {/*END OF TRANSFER SECTION*/}
 
                         {/*OUTBOUND SECTION*/}
@@ -389,7 +385,7 @@ export default function Create({
                                                 {form.data.date ? (
                                                     format(new Date(form.data.date), 'yyyy-MM-dd')
                                                 ) : (
-                                                    <span className="text-muted-foreground">Select date</span>
+                                                    <span className="text-muted-foreground">Pilih tanggal</span>
                                                 )}
                                                 <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
                                             </Button>
@@ -419,7 +415,7 @@ export default function Create({
                                         className="bg-accent/75 text-accent-foreground"
                                         size="sm"
                                     >
-                                        Set Today
+                                        Hari Ini
                                     </Button>
                                 </ButtonGroup>
                             </div>
@@ -429,7 +425,7 @@ export default function Create({
                         <div className="col-span-1 rounded-md border p-4 md:col-span-2">
                             <Label className="mb-4 flex items-center gap-1">
                                 <NotepadTextIcon className="text-primary w-4" />
-                                Notes / Remarks
+                                Catatan
                             </Label>
                             <Textarea
                                 value={form.data.remarks}
@@ -437,23 +433,26 @@ export default function Create({
                                 className={cn('w-full', form.errors.remarks && 'text-muted-foreground border-red-500')}
                             />
                         </div>
-                    {summary && (
-                        <div
-                            role="status"
-                            className={cn('rounded-md border p-4 text-sm', summary.exceedsAvailable && 'border-destructive bg-destructive/5 text-destructive')}
-                        >
-                            <p className="font-medium">{summary.sentence}</p>
-                            {summary.availableText && <p className="text-muted-foreground mt-1">{summary.availableText}</p>}
-                            {summary.exceedsAvailable && <p className="mt-1">The quantity is more than what is available at the source location.</p>}
+                        {summary && (
+                            <div
+                                role="status"
+                                className={cn(
+                                    'rounded-md border p-4 text-sm',
+                                    summary.exceedsAvailable && 'border-destructive bg-destructive/5 text-destructive',
+                                )}
+                            >
+                                <p className="font-medium">{summary.sentence}</p>
+                                {summary.availableText && <p className="text-muted-foreground mt-1">{summary.availableText}</p>}
+                                {summary.exceedsAvailable && <p className="mt-1">Jumlah melebihi stok yang tersedia di lokasi asal.</p>}
+                            </div>
+                        )}
+                        <div className="flex w-full justify-center">
+                            <Button variant="default" type="submit" className="w-full sm:w-auto" disabled={form.processing}>
+                                Buat Operasi Stok
+                            </Button>
                         </div>
-                    )}
-                    <div className="flex justify-center w-full">
-                        <Button variant="default" type="submit" className="w-full sm:w-auto" disabled={form.processing}>
-                            Buat Operasi Stok
-                        </Button>
-                    </div>
-                </form>
-            </Deferred>
+                    </form>
+                </Deferred>
             </ContainerFormLayout>
         </AppLayout>
     );

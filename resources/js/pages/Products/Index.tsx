@@ -10,7 +10,7 @@ import { PlusIcon } from 'lucide-react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Product Master',
+        title: 'Master Produk',
         href: '/products',
     },
 ];
@@ -20,17 +20,17 @@ export default function Index({ products }: { products: any }) {
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Products Master" />
+            <Head title="Master Produk" />
             <ContainerLayout>
                 <PageHeader
-                    title="Data Product Master"
-                    description="List data product master."
+                    title="Daftar Produk"
+                    description="Daftar master produk."
                     actions={
                         permissions.create && (
                             <Button asChild>
                                 <Link href={route('products.create')}>
                                     <PlusIcon />
-                                    Register Product
+                                    Daftarkan Produk
                                 </Link>
                             </Button>
                         )

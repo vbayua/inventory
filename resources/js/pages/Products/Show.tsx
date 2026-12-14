@@ -68,7 +68,7 @@ export default function Show({
     purchase_history: PurchaseHistoryLine[];
 }) {
     const breadcrumbs: BreadcrumbItem[] = [
-        { title: 'Products', href: '/products' },
+        { title: 'Produk', href: '/products' },
         { title: product.name, href: `/products/${product.id}` },
     ];
 
@@ -82,19 +82,19 @@ export default function Show({
                 <PageHeader
                     title={product.name}
                     badge={<StatusBadge domain="stock" status={stockStatus} />}
-                    description={[product.product_type?.name, `Kode Item: ${product.sku}`, `Unit: ${product.unit}`].filter(Boolean).join(' · ')}
+                    description={[product.product_type?.name, `Kode Item: ${product.sku}`, `Satuan: ${product.unit}`].filter(Boolean).join(' · ')}
                     actions={
                         <>
                             {suppliers.length > 0 && (
                                 <Button asChild>
                                     <Link href={route('purchase-orders.create', { supplier_id: suppliers[0].id })}>
                                         <ShoppingCart />
-                                        Create PO
+                                        Buat PO
                                     </Link>
                                 </Button>
                             )}
                             <Button variant="outline" asChild>
-                                <Link href={route('products.edit', product.id)}>Edit Product</Link>
+                                <Link href={route('products.edit', product.id)}>Ubah Produk</Link>
                             </Button>
                         </>
                     }
@@ -104,21 +104,21 @@ export default function Show({
                         <CardContent>
                             <DetailList>
                                 <DetailField label="Nama Brand">{product.brand_name}</DetailField>
-                                <DetailField label="Scientific Name (INCI Name)">{product.scientific_name}</DetailField>
-                                <DetailField label="Manufacturer">{product.manufacturer_name}</DetailField>
-                                <DetailField label="Total Stock">{formatQuantity(total_stock_qty, product.unit)}</DetailField>
+                                <DetailField label="Nama INCI">{product.scientific_name}</DetailField>
+                                <DetailField label="Pabrikan">{product.manufacturer_name}</DetailField>
+                                <DetailField label="Total Stok">{formatQuantity(total_stock_qty, product.unit)}</DetailField>
                             </DetailList>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between">
                             <div className="space-y-1.5">
-                                <CardTitle>Stock by Location</CardTitle>
-                                <CardDescription>Batches with stock on hand.</CardDescription>
+                                <CardTitle>Stok per Lokasi</CardTitle>
+                                <CardDescription>Batch yang masih ada stoknya.</CardDescription>
                             </div>
                             <Button variant="ghost" size="sm" asChild>
                                 <Link href={route('stocks.index', { product_sku: product.sku })}>
-                                    View in stock list
+                                    Lihat di daftar stok
                                     <ExternalLink className="h-3 w-3" />
                                 </Link>
                             </Button>
@@ -128,9 +128,9 @@ export default function Show({
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Batch</TableHead>
-                                        <TableHead>Expiry</TableHead>
-                                        <TableHead>Location</TableHead>
-                                        <TableHead className="text-right">Quantity</TableHead>
+                                        <TableHead>Kedaluwarsa</TableHead>
+                                        <TableHead>Lokasi</TableHead>
+                                        <TableHead className="text-right">Jumlah</TableHead>
                                         <TableHead>Status</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -138,7 +138,7 @@ export default function Show({
                                     {stocks.length === 0 ? (
                                         <TableRow>
                                             <TableCell colSpan={5} className="text-muted-foreground h-20 text-center">
-                                                No stock on hand.
+                                                Tidak ada stok.
                                             </TableCell>
                                         </TableRow>
                                     ) : (
@@ -146,7 +146,7 @@ export default function Show({
                                             <TableRow key={stock.id} className="hover:bg-muted/50">
                                                 <TableCell>
                                                     <Link href={route('stocks.show', stock.id)} className="font-medium hover:underline">
-                                                        {stock.batch?.batch_number ?? 'No batch'}
+                                                        {stock.batch?.batch_number ?? 'Tanpa batch'}
                                                     </Link>
                                                 </TableCell>
                                                 <TableCell>{formatDate(stock.batch?.expiry_date)}</TableCell>
@@ -170,15 +170,15 @@ export default function Show({
                     <div className="grid gap-6 lg:grid-cols-2">
                         <Card>
                             <CardHeader>
-                                <CardTitle>Supplier</CardTitle>
-                                <CardDescription>Daftar supplier product {product.name}.</CardDescription>
+                                <CardTitle>Pemasok</CardTitle>
+                                <CardDescription>Daftar pemasok produk {product.name}.</CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
-                                            <TableHead>Supplier Name</TableHead>
-                                            <TableHead className="text-right">Price</TableHead>
+                                            <TableHead>Nama Pemasok</TableHead>
+                                            <TableHead className="text-right">Harga</TableHead>
                                             <TableHead className="text-right" />
                                         </TableRow>
                                     </TableHeader>
@@ -194,7 +194,7 @@ export default function Show({
                                                     <TableCell className="text-right tabular-nums">{formatCurrency(supplier.pivot?.price)}</TableCell>
                                                     <TableCell className="text-right">
                                                         <Button variant="outline" size="sm" asChild>
-                                                            <Link href={route('purchase-orders.create', { supplier_id: supplier.id })}>Order</Link>
+                                                            <Link href={route('purchase-orders.create', { supplier_id: supplier.id })}>Pesan</Link>
                                                         </Button>
                                                     </TableCell>
                                                 </TableRow>
@@ -202,7 +202,7 @@ export default function Show({
                                         ) : (
                                             <TableRow>
                                                 <TableCell colSpan={3} className="text-muted-foreground h-24 text-center">
-                                                    Belum ada supplier yang terkait dengan produk ini.
+                                                    Belum ada pemasok untuk produk ini.
                                                 </TableCell>
                                             </TableRow>
                                         )}
@@ -212,16 +212,16 @@ export default function Show({
                         </Card>
                         <Card>
                             <CardHeader>
-                                <CardTitle>Recent Purchases</CardTitle>
-                                <CardDescription>The last 5 purchase order lines for this product.</CardDescription>
+                                <CardTitle>Pembelian Terakhir</CardTitle>
+                                <CardDescription>5 baris PO terakhir untuk produk ini.</CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>PO</TableHead>
-                                            <TableHead>Supplier</TableHead>
-                                            <TableHead className="text-right">Received / Ordered</TableHead>
+                                            <TableHead>Pemasok</TableHead>
+                                            <TableHead className="text-right">Diterima / Dipesan</TableHead>
                                             <TableHead>Status</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -229,7 +229,7 @@ export default function Show({
                                         {purchase_history.length === 0 ? (
                                             <TableRow>
                                                 <TableCell colSpan={4} className="text-muted-foreground h-24 text-center">
-                                                    Never ordered yet.
+                                                    Belum pernah dipesan.
                                                 </TableCell>
                                             </TableRow>
                                         ) : (

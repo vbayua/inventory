@@ -10,7 +10,7 @@ import { Head, router } from '@inertiajs/react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Receive Orders',
+        title: 'Penerimaan Barang',
         href: '/receive-orders',
     },
 ];
@@ -18,11 +18,16 @@ const breadcrumbs: BreadcrumbItem[] = [
 export default function Index({ receiveOrders }: { receiveOrders: ReceiveOrder[] }) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Receive Orders" />
+            <Head title="Penerimaan Barang" />
             <ContainerLayout className="p-0">
-                <PageHeader title="Receive Orders" description="Goods received against purchase orders. Create a receipt from its purchase order." />
+                <PageHeader title="Penerimaan Barang" description="Barang yang diterima dari PO. Buat penerimaan dari halaman PO-nya." />
                 <div>
-                    <DataTable columns={columns} data={receiveOrders} clientSide={true} onRowClick={(item) => router.visit(`/receive-orders/${item.id}`)} />
+                    <DataTable
+                        columns={columns}
+                        data={receiveOrders}
+                        clientSide={true}
+                        onRowClick={(item) => router.visit(`/receive-orders/${item.id}`)}
+                    />
                 </div>
             </ContainerLayout>
         </AppLayout>

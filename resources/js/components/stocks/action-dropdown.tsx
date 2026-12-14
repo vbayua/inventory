@@ -21,7 +21,7 @@ export function ActionDropdown({ item, className }: { item: Stock; className?: s
                     <DropdownMenuItem asChild>
                         <Link href={route('stocks.show', item.id)}>
                             <EyeIcon className="h-4 w-4" />
-                            View Details
+                            Lihat Detail
                         </Link>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -29,19 +29,19 @@ export function ActionDropdown({ item, className }: { item: Stock; className?: s
                         <DropdownMenuItem asChild>
                             <Link href={route('operations.create', { stock_id: item.id, operation_type: 'inbound' })}>
                                 <FileInputIcon className="h-4 w-4" />
-                                Stock In
+                                Stok Masuk
                             </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild>
                             <Link href={route('operations.create', { stock_id: item.id, operation_type: 'outbound' })}>
                                 <FileOutputIcon className="h-4 w-4" />
-                                Stock Out
+                                Stok Keluar
                             </Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild>
                             <Link href={route('operations.create', { stock_id: item.id, operation_type: 'transfer' })}>
                                 <MoveHorizontalIcon className="h-4 w-4" />
-                                Move Stock
+                                Pindah Stok
                             </Link>
                         </DropdownMenuItem>
                     </DropdownMenuGroup>

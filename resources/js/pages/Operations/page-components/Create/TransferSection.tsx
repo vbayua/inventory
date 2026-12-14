@@ -32,7 +32,7 @@ export default function TransferSection({ form, warehouses, locations }: { form:
                 <div>
                     <Label className="mb-2 flex items-center gap-2">
                         <WarehouseIcon className="text-primary w-4" />
-                        From
+                        Dari
                     </Label>
                     <ButtonGroup orientation="vertical">
                         <Popover open={warehouseSourcePopoverOpen} onOpenChange={setWarehouseSourcePopoverOpen}>
@@ -42,7 +42,7 @@ export default function TransferSection({ form, warehouses, locations }: { form:
                                     role="combobox"
                                     className={cn('justify-between', errors.location && 'text-muted-foreground border-red-500')}
                                 >
-                                    {selectedTransferLocations?.source_warehouse?.name ?? 'Select Warehouse'}
+                                    {selectedTransferLocations?.source_warehouse?.name ?? 'Pilih Gudang'}
                                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                                 </Button>
                             </PopoverTrigger>
@@ -66,7 +66,7 @@ export default function TransferSection({ form, warehouses, locations }: { form:
                                     role="combobox"
                                     className={cn('justify-between', errors.location && 'text-muted-foreground border-red-500')}
                                 >
-                                    {selectedTransferLocations?.source_location?.name ?? 'Pilih Sumber Lokasi'}
+                                    {selectedTransferLocations?.source_location?.name ?? 'Pilih Lokasi Asal'}
                                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                                 </Button>
                             </PopoverTrigger>
@@ -89,7 +89,7 @@ export default function TransferSection({ form, warehouses, locations }: { form:
                 <div className="">
                     <Label className="mb-2 flex items-center gap-2">
                         <WarehouseIcon className="text-primary w-4" />
-                        To
+                        Ke
                     </Label>
                     <ButtonGroup orientation="vertical">
                         <Popover open={warehouseDestinationPopoverOpen} onOpenChange={setWarehouseDestinationPopoverOpen}>
@@ -99,7 +99,7 @@ export default function TransferSection({ form, warehouses, locations }: { form:
                                     role="combobox"
                                     className={cn('w-full justify-between', errors.location && 'text-muted-foreground border-red-500')}
                                 >
-                                    {selectedTransferLocations?.destination_warehouse?.name || 'Select Warehouse'}
+                                    {selectedTransferLocations?.destination_warehouse?.name || 'Pilih Gudang'}
                                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                                 </Button>
                             </PopoverTrigger>
@@ -113,8 +113,8 @@ export default function TransferSection({ form, warehouses, locations }: { form:
                                         handleTransferChange({ name: 'destination_warehouse', value: item });
                                         setWarehouseDestinationPopoverOpen(false);
                                     }}
-                                    placeholder="Search warehouse..."
-                                    emptyText="No warehouse found"
+                                    placeholder="Cari gudang..."
+                                    emptyText="Gudang tidak ditemukan"
                                     renderItem={(item) => <span>{item.name}</span>}
                                 />
                             </PopoverContent>
@@ -147,7 +147,14 @@ export default function TransferSection({ form, warehouses, locations }: { form:
                 </div>
             </div>
 
-            <QuantityUnitInput clearErrors={form.clearErrors} data={data} setData={setData} units={filteredUnits} errors={errors} currentStock={currentStock} />
+            <QuantityUnitInput
+                clearErrors={form.clearErrors}
+                data={data}
+                setData={setData}
+                units={filteredUnits}
+                errors={errors}
+                currentStock={currentStock}
+            />
         </>
     );
 }

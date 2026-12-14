@@ -18,11 +18,11 @@ import { toast } from 'sonner';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
-        title: 'Receive Order',
+        title: 'Penerimaan Barang',
         href: '/receive-orders',
     },
     {
-        title: 'Details',
+        title: 'Detail',
         href: '',
     },
 ];
@@ -53,7 +53,7 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                         setEditNoteOpen(false);
                     },
                     onError: () => {
-                        toast.error('Failed to save receive order notes.');
+                        toast.error('Gagal menyimpan catatan penerimaan.');
                     },
                 },
             );
@@ -80,7 +80,7 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                     actions={
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="outline" size="sm" aria-label="More actions">
+                                <Button variant="outline" size="sm" aria-label="Aksi lainnya">
                                     <MoreHorizontalIcon />
                                 </Button>
                             </DropdownMenuTrigger>
@@ -88,7 +88,7 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                                 <DropdownMenuItem asChild>
                                     <a href={route('receive-orders.show', receiveOrder.id)} target="_blank" rel="noopener noreferrer">
                                         <File className="mr-2 h-4 w-4" />
-                                        Export as PDF
+                                        Ekspor PDF
                                     </a>
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
@@ -99,14 +99,14 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                     <Card>
                         <CardContent>
                             <DetailList className="lg:grid-cols-4">
-                                <DetailField label="Receive Number">{receiveOrder.receive_number}</DetailField>
-                                <DetailField label="Receive Date">{formatDate(receiveOrder.receive_date)}</DetailField>
-                                <DetailField label="PO Number">
+                                <DetailField label="No. Penerimaan">{receiveOrder.receive_number}</DetailField>
+                                <DetailField label="Tanggal Terima">{formatDate(receiveOrder.receive_date)}</DetailField>
+                                <DetailField label="No. PO">
                                     <Link href={route('purchase-orders.show', receiveOrder.purchase_order_id)} className="hover:underline">
                                         {receiveOrder.purchase_order?.po_number}
                                     </Link>
                                 </DetailField>
-                                <DetailField label="PO Status">
+                                <DetailField label="Status PO">
                                     <StatusBadge domain="purchase_order" status={receiveOrder.purchase_order?.status} />
                                 </DetailField>
                             </DetailList>
@@ -116,15 +116,15 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                         <Card className="md:col-span-2">
                             <CardHeader>
-                                <CardTitle>Received Items</CardTitle>
+                                <CardTitle>Barang Diterima</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
-                                            <TableHead>Product</TableHead>
-                                            <TableHead className="text-right">Received Qty</TableHead>
-                                            <TableHead>Location</TableHead>
+                                            <TableHead>Produk</TableHead>
+                                            <TableHead className="text-right">Qty Diterima</TableHead>
+                                            <TableHead>Lokasi</TableHead>
                                             <TableHead>QC</TableHead>
                                             <TableHead className="text-right" />
                                         </TableRow>
@@ -161,7 +161,7 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                                                     {item.qc_inspection && (
                                                         <Button variant="outline" size="sm" asChild>
                                                             <Link href={route('qc.inspections.show', item.qc_inspection.id)}>
-                                                                {item.qc_inspection.approval?.status === 'approved' ? 'View QC' : 'Inspect'}
+                                                                {item.qc_inspection.approval?.status === 'approved' ? 'Lihat QC' : 'Periksa'}
                                                             </Link>
                                                         </Button>
                                                     )}
@@ -174,20 +174,20 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                         </Card>
                         <Card>
                             <CardHeader>
-                                <CardTitle>Supplier</CardTitle>
+                                <CardTitle>Pemasok</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <DetailList className="sm:grid-cols-1 lg:grid-cols-1">
-                                    <DetailField label="Name" icon={User}>
+                                    <DetailField label="Nama" icon={User}>
                                         {supplierDetail?.partner?.name}
                                     </DetailField>
-                                    <DetailField label="Phone Number" icon={PhoneCall}>
+                                    <DetailField label="No. Telepon" icon={PhoneCall}>
                                         {supplierPhone && <a href={`tel:${supplierPhone}`}>{supplierPhone}</a>}
                                     </DetailField>
                                     <DetailField label="Email" icon={Mail}>
                                         {supplierEmail}
                                     </DetailField>
-                                    <DetailField label="Address" icon={MapPin}>
+                                    <DetailField label="Alamat" icon={MapPin}>
                                         {supplierAddress}
                                     </DetailField>
                                 </DetailList>
@@ -199,7 +199,7 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                             <Card>
                                 <CardHeader>
                                     <div className="flex items-center justify-between">
-                                        <CardTitle>Notes</CardTitle>
+                                        <CardTitle>Catatan</CardTitle>
                                         <Button variant="ghost" size="sm" onClick={() => setEditNoteOpen(!editNoteOpen)}>
                                             <PenIcon className="h-4 w-4" />
                                         </Button>
@@ -212,7 +212,7 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                                     <div className="">
                                         <Textarea
                                             className="w-full"
-                                            placeholder="Enter notes here..."
+                                            placeholder="Tulis catatan di sini..."
                                             value={receiveOrderNotes}
                                             onChange={handleSetReceiveOrderNotes}
                                             disabled={!editNoteOpen}
@@ -224,7 +224,7 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                                             disabled={!editNoteOpen}
                                             hidden={!editNoteOpen}
                                         >
-                                            Save
+                                            Simpan
                                         </Button>
                                     </div>
                                 </CardContent>
@@ -233,13 +233,13 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                         <div>
                             <Card>
                                 <CardHeader>
-                                    <CardTitle>Audit</CardTitle>
+                                    <CardTitle>Riwayat</CardTitle>
                                 </CardHeader>
                                 <CardContent>
                                     <DetailList className="sm:grid-cols-1 lg:grid-cols-1">
-                                        <DetailField label="Created By">{receiveOrder.user?.name}</DetailField>
-                                        <DetailField label="Created At">{formatDateTime(receiveOrder.created_at)}</DetailField>
-                                        <DetailField label="Last Updated">{formatDateTime(receiveOrder.updated_at)}</DetailField>
+                                        <DetailField label="Dibuat Oleh">{receiveOrder.user?.name}</DetailField>
+                                        <DetailField label="Dibuat Pada">{formatDateTime(receiveOrder.created_at)}</DetailField>
+                                        <DetailField label="Terakhir Diubah">{formatDateTime(receiveOrder.updated_at)}</DetailField>
                                     </DetailList>
                                 </CardContent>
                             </Card>

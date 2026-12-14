@@ -11,8 +11,8 @@ import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Quality Control', href: '/qc/inspections' },
-    { title: 'Inspections', href: '/qc/inspections' },
+    { title: 'Quality Control (QC)', href: '/qc/inspections' },
+    { title: 'Inspeksi', href: '/qc/inspections' },
 ];
 
 const isApproved = (inspection: QcInspection) => inspection.approval?.status === 'approved';
@@ -20,10 +20,10 @@ const isRejected = (inspection: QcInspection) => inspection.status === 'reject' 
 
 /** Work queues: "needs action" is anything still waiting on an inspector or an approver. */
 const queues = {
-    needs_action: { label: 'Needs action', matches: (inspection: QcInspection) => !isApproved(inspection) && !isRejected(inspection) },
-    approved: { label: 'Approved', matches: isApproved },
-    rejected: { label: 'Rejected', matches: isRejected },
-    all: { label: 'All', matches: () => true },
+    needs_action: { label: 'Perlu tindakan', matches: (inspection: QcInspection) => !isApproved(inspection) && !isRejected(inspection) },
+    approved: { label: 'Disetujui', matches: isApproved },
+    rejected: { label: 'Ditolak', matches: isRejected },
+    all: { label: 'Semua', matches: () => true },
 } satisfies Record<string, { label: string; matches: (inspection: QcInspection) => boolean }>;
 
 type Queue = keyof typeof queues;
@@ -33,9 +33,9 @@ export default function Index({ inspections }: { inspections: QcInspection[] }) 
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="QC Inspections" />
+            <Head title="Inspeksi QC" />
             <ContainerLayout className="p-0">
-                <PageHeader title="QC Inspections" description="Quality control inspections for received items." />
+                <PageHeader title="Inspeksi QC" description="Inspeksi QC untuk barang yang diterima." />
                 <Tabs value={queue} onValueChange={(value) => setQueue(value as Queue)} className="mb-4">
                     <TabsList>
                         {(Object.keys(queues) as Queue[]).map((key) => (

@@ -38,21 +38,21 @@ export function DataTableToolbar<TData>({
         : [];
 
     const adjustmentType = [
-        { label: "Addition", value: "addition" },
-        { label: "Subtraction", value: "subtraction" },
+        { label: "Penambahan", value: "addition" },
+        { label: "Pengurangan", value: "subtraction" },
     ]
     const productFacetedFilter: Options[] = [
-        { label: "All", value: "" },
+        { label: "Semua", value: "" },
         ...productColumn,
     ];
 
     const batchFacetedFilter: Options[] = [
-        { label: "All", value: "" },
+        { label: "Semua", value: "" },
         ...batchColumn,
     ];
 
     const adjustmentTypeFacetedFilter: Options[] = [
-        { label: "All", value: "" },
+        { label: "Semua", value: "" },
         ...adjustmentType,
     ];
 
@@ -60,7 +60,7 @@ export function DataTableToolbar<TData>({
         <div className="flex items-center justify-between">
             <div className="flex flex-1 items-center space-x-2">
                 <Input
-                    placeholder="Search batch or product"
+                    placeholder="Cari batch atau produk"
                     value={(table.getState().globalFilter as string) ?? ""}
                     onChange={(event) =>
                         table.setGlobalFilter(event.target.value)
@@ -77,7 +77,7 @@ export function DataTableToolbar<TData>({
                 {table.getColumn("adjustment_type") && (
                     <DataTableFacetedFilter
                         column={table.getColumn("adjustment_type")}
-                        title="Adjustment Type"
+                        title="Jenis Penyesuaian"
                         options={adjustmentTypeFacetedFilter}
                     />
                 )}
@@ -87,7 +87,7 @@ export function DataTableToolbar<TData>({
                         onClick={() => table.resetColumnFilters()}
                         className="h-8 px-2 lg:px-3"
                     >
-                        Reset
+                        Atur Ulang
                         <X />
                     </Button>
                 )}

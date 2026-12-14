@@ -3,10 +3,10 @@ import { QcInspection } from '@/types/resources';
 import { Check, X } from 'lucide-react';
 
 const steps = [
-    { title: 'Received', hint: 'Waiting for an inspector to start' },
-    { title: 'Inspecting', hint: 'Rate the checks and record the result' },
-    { title: 'Result', hint: 'Waiting for approval' },
-    { title: 'Approved', hint: 'Passed quantity is in stock' },
+    { title: 'Diterima', hint: 'Menunggu inspektur memulai' },
+    { title: 'Diperiksa', hint: 'Isi hasil pemeriksaan' },
+    { title: 'Hasil', hint: 'Menunggu persetujuan' },
+    { title: 'Disetujui', hint: 'Jumlah lulus sudah masuk stok' },
 ] as const;
 
 /**
@@ -36,7 +36,7 @@ export default function InspectionStepper({ inspection }: { inspection: Pick<QcI
     const isRejected = inspection.status === 'reject' || inspection.approval?.status === 'rejected';
 
     return (
-        <ol className="grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Inspection progress">
+        <ol className="grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Progres inspeksi">
             {steps.map((step, index) => {
                 const isDone = index < current || (index === 3 && current === 3);
                 const isCurrent = index === current && current !== 3;
@@ -66,7 +66,7 @@ export default function InspectionStepper({ inspection }: { inspection: Pick<QcI
                             <span className={cn('block text-sm font-medium', !isDone && !isCurrent && 'text-muted-foreground')}>{step.title}</span>
                             {isCurrent && (
                                 <span className="text-muted-foreground block text-xs">
-                                    {isStoppedHere ? 'Rejected, nothing goes to stock' : step.hint}
+                                    {isStoppedHere ? 'Ditolak, tidak ada yang masuk stok' : step.hint}
                                 </span>
                             )}
                         </span>

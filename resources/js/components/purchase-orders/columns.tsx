@@ -10,7 +10,7 @@ export const columns: ColumnDef<PurchaseOrder>[] = [
         id: 'po_number',
         accessorKey: 'po_number',
         header: ({ column }) => {
-            return <DataTableColumnHeader column={column} title="PO Number" />;
+            return <DataTableColumnHeader column={column} title="No. PO" />;
         },
         cell: ({ cell }) => {
             return (
@@ -25,12 +25,12 @@ export const columns: ColumnDef<PurchaseOrder>[] = [
         accessorKey: 'Supplier',
         accessorFn: (row) => row.supplier?.partner?.name,
         header: ({ column }) => {
-            return <DataTableColumnHeader column={column} title="Supplier" />;
+            return <DataTableColumnHeader column={column} title="Pemasok" />;
         },
     },
     {
         accessorKey: 'order_date',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Order Date" />,
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Tanggal Order" />,
         cell: ({ cell }) => formatDate(cell.getValue() as string),
         filterFn: (row, id, value) => {
             if (!value || (!value.from && !value.to)) return true;

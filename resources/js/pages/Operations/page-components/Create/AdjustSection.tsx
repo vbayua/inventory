@@ -15,12 +15,12 @@ export function AdjustTypeSelect({ data, setData }: { data: any; setData: any })
                 value={data.adjustmentType}
             >
                 <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select Adjustment Type" />
+                    <SelectValue placeholder="Pilih jenis penyesuaian" />
                 </SelectTrigger>
                 <SelectContent>
                     <SelectGroup>
-                        <SelectItem value="addition">Addition</SelectItem>
-                        <SelectItem value="subtraction">Subtraction</SelectItem>
+                        <SelectItem value="addition">Penambahan</SelectItem>
+                        <SelectItem value="subtraction">Pengurangan</SelectItem>
                     </SelectGroup>
                 </SelectContent>
             </Select>
@@ -32,10 +32,10 @@ export function AdjustQuantitySection({ data, setData }: { data: any; setData: a
     return (
         <>
             <div>
-                <Label className="mb-2 block">Location</Label>
+                <Label className="mb-2 block">Lokasi</Label>
                 <Select onValueChange={(value) => setData('location', value)} value={data.location}>
                     <SelectTrigger className={cn('w-full', errors.location && 'text-muted-foreground border-red-500')}>
-                        <SelectValue placeholder="Select Location" />
+                        <SelectValue placeholder="Pilih lokasi" />
                     </SelectTrigger>
                     <SelectContent>
                         <SelectGroup>
@@ -46,27 +46,27 @@ export function AdjustQuantitySection({ data, setData }: { data: any; setData: a
                                     </SelectItem>
                                 ))
                             ) : (
-                                <div className="text-muted-foreground px-2 py-2">No locations available</div>
+                                <div className="text-muted-foreground px-2 py-2">Tidak ada lokasi</div>
                             )}
                         </SelectGroup>
                     </SelectContent>
                 </Select>
             </div>
             <div>
-                <Label className="mb-2 block">Quantity</Label>
+                <Label className="mb-2 block">Jumlah</Label>
                 <div className="flex items-center gap-2">
                     <Input
                         type="number"
                         value={data.quantity}
                         onChange={(e) => setData('quantity', parseFloat(e.target.value))}
                         className={cn('w-full', errors.quantity && 'text-muted-foreground border-red-500')}
-                        placeholder="Enter quantity"
+                        placeholder="Isi jumlah"
                         min={1}
                         step={0.01}
                     />
                     <Select onValueChange={(value) => setData('unit', value)} value={data.unit}>
                         <SelectTrigger className={cn('w-full', errors.unit && 'text-muted-foreground border-red-500')}>
-                            <SelectValue placeholder="Select unit" />
+                            <SelectValue placeholder="Pilih satuan" />
                         </SelectTrigger>
                         <SelectContent>
                             <SelectGroup>

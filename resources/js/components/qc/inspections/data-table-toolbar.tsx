@@ -40,7 +40,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
         : [];
 
     const products: Options[] = [
-        { label: 'All', value: '' },
+        { label: 'Semua', value: '' },
         ...productColumn, // Assuming warehouse names are similar to location names
     ];
 
@@ -51,22 +51,22 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
     //       }))
     //     : [];
 
-    // const productTypes: Options[] = [{ label: 'All', value: '' }, ...productTypeColumn];
+    // const productTypes: Options[] = [{ label: 'Semua', value: '' }, ...productTypeColumn];
 
     const status: Options[] = [
-        { label: 'All', value: '' },
-        { label: 'Pending', value: 'pending' },
-        { label: 'Checking', value: 'checking' },
-        { label: 'Pass', value: 'pass' },
-        { label: 'Reject', value: 'reject' },
-        { label: 'Partial Pass', value: 'partial_pass' },
+        { label: 'Semua', value: '' },
+        { label: 'Menunggu', value: 'pending' },
+        { label: 'Diperiksa', value: 'checking' },
+        { label: 'Lulus', value: 'pass' },
+        { label: 'Tolak', value: 'reject' },
+        { label: 'Lulus Sebagian', value: 'partial_pass' },
     ];
 
     const approvalStatus: Options[] = [
-        { label: 'All', value: '' },
-        { label: 'Pending', value: 'pending' },
-        { label: 'Approved', value: 'approved' },
-        { label: 'Reject', value: 'reject' },
+        { label: 'Semua', value: '' },
+        { label: 'Menunggu', value: 'pending' },
+        { label: 'Disetujui', value: 'approved' },
+        { label: 'Tolak', value: 'reject' },
     ];
 
     const quickDateTemplate = [
@@ -93,7 +93,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
             <div className="flex flex-1 items-center space-x-2">
                 {table.getColumn('status') && <DataTableFacetedFilter column={table.getColumn('status')} title="Status" options={status} />}
                 {table.getColumn('approval') && (
-                    <DataTableFacetedFilter column={table.getColumn('approval')} title="Approval Status" options={approvalStatus} />
+                    <DataTableFacetedFilter column={table.getColumn('approval')} title="Status Persetujuan" options={approvalStatus} />
                 )}
                 <Field>
                     <ButtonGroup>
@@ -114,7 +114,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                                                 format(dateRange.from, 'LLL dd, y')
                                             )
                                         ) : (
-                                            <span>Inspection Date Range</span>
+                                            <span>Rentang Tanggal Inspeksi</span>
                                         )}
                                     </Button>
                                 </PopoverTrigger>
@@ -127,7 +127,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button variant="outline" className="h-8 px-2 lg:px-3">
-                                        Quick Date
+                                        Tanggal Cepat
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent className="w-auto p-0" align="end">
@@ -184,7 +184,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
                         }}
                         className="h-8 px-2 lg:px-3"
                     >
-                        Reset Filters
+                        Atur Ulang Filter
                         <X />
                     </Button>
                 )}

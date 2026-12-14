@@ -43,13 +43,13 @@ export default function QuantityUnitInput({
         <div className={cn('grid grid-cols-2 gap-4 rounded-md border p-4', (errors.quantity || errors.unit) && 'border-red-500')}>
             <Label className="flex items-center gap-2">
                 <HashIcon className="text-primary w-4" />
-                Quantity
+                Jumlah
             </Label>
             <div className="justify-self-end">
                 <ButtonGroup>
                     <ButtonGroup>
                         <Button variant="secondary" size="sm" type="button" className="justify-between" onClick={handleAllQty}>
-                            All
+                            Semua
                         </Button>
                     </ButtonGroup>
                     <ButtonGroup>
@@ -58,7 +58,7 @@ export default function QuantityUnitInput({
                             value={data.quantity}
                             onChange={(e) => setData('quantity', parseFloat(e.target.value))}
                             className={cn(errors.quantity && 'text-muted-foreground border-red-500')}
-                            placeholder="Enter quantity"
+                            placeholder="Isi jumlah"
                             min={1}
                             max={handleMaxQty()}
                             step={1}
@@ -97,7 +97,7 @@ export default function QuantityUnitInput({
                 </ButtonGroup>
                 {errors.unit && <p className="mt-1 text-right text-sm text-red-500">{errors.unit}</p>}
                 {currentStock && (
-                    <p className="text-muted-foreground mt-1 text-sm text-right">
+                    <p className="text-muted-foreground mt-1 text-right text-sm">
                         {`In stock: ${Number(currentStock.quantity)} ${currentStock.unit}`}
                     </p>
                 )}
