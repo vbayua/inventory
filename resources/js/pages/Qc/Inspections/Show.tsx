@@ -1,9 +1,11 @@
+import ConfirmDialog from '@/components/confirm-dialog';
 import ContainerLayout from '@/components/container-layout';
-import { Badge } from '@/components/ui/badge';
+import { DetailField, DetailList } from '@/components/detail-field';
+import PageHeader from '@/components/page-header';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,11 +15,11 @@ import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
+import { formatDate, formatDateTime, formatQuantity } from '@/lib/format';
 import { BreadcrumbItem } from '@/types';
 import { Batch, QcChecklist, QcInspection } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
-import { format } from 'date-fns';
-import { ArrowLeft, CalendarIcon, CheckCircle2, ClipboardCheck, Link2Icon, MapPin, Package, User, XCircle } from 'lucide-react';
+import { CalendarIcon, CheckCircle2, ClipboardCheck, MapPin, Package, User, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -26,27 +28,6 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Inspections', href: '/qc/inspections' },
     { title: 'Detail', href: '' },
 ];
-
-const statusConfig: Record<string, { label: string; className: string }> = {
-    pending: { label: 'Pending', className: 'bg-amber-100 text-amber-800 hover:bg-amber-100' },
-    checking: { label: 'Checking', className: 'bg-blue-100 text-blue-800 hover:bg-blue-100' },
-    pass: { label: 'Pass', className: 'bg-green-100 text-green-800 hover:bg-green-100' },
-    reject: { label: 'Reject', className: 'bg-red-100 text-red-800 hover:bg-red-100' },
-    partial_pass: { label: 'Partial Pass', className: 'bg-orange-100 text-orange-800 hover:bg-orange-100' },
-    approved: { label: 'Approved', className: 'bg-blue-100 text-blue-800 hover:bg-blue-100' },
-};
-
-const approvalStatusConfig: Record<string, { label: string; className: string }> = {
-    pending: { label: 'Approve Pending', className: 'bg-amber-100 text-amber-800 hover:bg-amber-100' },
-    reject: { label: 'Reject', className: 'bg-red-100 text-red-800 hover:bg-red-100' },
-    approved: { label: 'Approved', className: 'bg-blue-100 text-blue-800 hover:bg-blue-100' },
-};
-
-const resultConfig: Record<string, { label: string; className: string }> = {
-    pass: { label: 'Pass', className: 'bg-green-100 text-green-800 hover:bg-green-100' },
-    fail: { label: 'Fail', className: 'bg-red-100 text-red-800 hover:bg-red-100' },
-    na: { label: 'N/A', className: 'bg-gray-100 text-gray-600 hover:bg-gray-100' },
-};
 
 type ItemResult = {
     qc_checklist_item_id?: number;
@@ -66,16 +47,6 @@ interface Props {
 export default function Show({ inspection, availableChecklists, batch }: Props) {
     breadcrumbs[2].href = `/qc/inspections/${inspection.id}`;
     const product = inspection.receive_order_item?.product ?? inspection.receive_order_item?.purchase_order_item?.product;
-
-    const statusCfg = statusConfig[inspection.status] ?? {
-        label: inspection.status,
-        className: 'bg-gray-100 text-gray-700',
-    };
-
-    const approvalStatusCfg = approvalStatusConfig[inspection.approval?.status ?? ''] ?? {
-        label: inspection.approval?.status ?? '',
-        className: 'bg-gray-100 text-gray-700',
-    };
 
     // ── Start Inspection state ──────────────────────────────────────────────
     const [startChecklistId, setStartChecklistId] = useState<string>('');
@@ -258,107 +229,52 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`QC Inspection #${inspection.id}`} />
             <ContainerLayout>
+                <PageHeader
+                    title={
+                        <span className="flex items-center gap-2">
+                            <ClipboardCheck className="h-6 w-6" />
+                            Inspection #{inspection.id}
+                        </span>
+                    }
+                    badge={
+                        <>
+                            <StatusBadge domain="qc_inspection" status={inspection.status} />
+                            <StatusBadge domain="qc_approval" status={inspection.approval?.status} />
+                        </>
+                    }
+                    description={product ? `${product.name} (${product.sku})` : undefined}
+                />
                 <div className="space-y-6">
-                    {/* Back */}
-                    <div>
-                        <Button variant="link" asChild className="px-0">
-                            <Link href={route('qc.inspections.index')}>
-                                <ArrowLeft className="mr-2 h-4 w-4" />
-                                Back to Inspections
-                            </Link>
-                        </Button>
-                    </div>
-
-                    {/* ── Inspection Details ── */}
                     <Card>
-                        <CardHeader className="flex flex-col justify-between md:flex-row md:items-start">
-                            <div>
-                                <CardTitle className="flex items-center gap-2 text-xl">
-                                    <ClipboardCheck className="h-5 w-5" />
-                                    Inspection #{inspection.id}
-                                </CardTitle>
-                                <CardDescription className="mt-1">Quality control inspection record.</CardDescription>
-                            </div>
-                            <div className="mt-3 flex items-center gap-2 md:mt-0">
-                                <Badge className={statusCfg.className}>{statusCfg.label}</Badge>
-                                {inspection.approval?.status && <Badge className={approvalStatusCfg.className}>{approvalStatusCfg.label}</Badge>}
-                            </div>
-                        </CardHeader>
                         <CardContent>
-                            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                                {/* Receive Order */}
-                                <div>
-                                    <p className="text-muted-foreground text-sm font-medium">Receive Order</p>
+                            <DetailList>
+                                <DetailField label="Receive Order">
                                     {inspection.receive_order ? (
-                                        <Link
-                                            href={route('receive-orders.show', inspection.receive_order_id)}
-                                            className="mt-1 flex items-center gap-1 text-sm hover:underline"
-                                        >
+                                        <Link href={route('receive-orders.show', inspection.receive_order_id)} className="hover:underline">
                                             {inspection.receive_order.receive_number}
-                                            <Link2Icon className="h-3 w-3" />
                                         </Link>
                                     ) : (
-                                        <p className="mt-1 text-sm">#{inspection.receive_order_id}</p>
+                                        `#${inspection.receive_order_id}`
                                     )}
-                                </div>
-
-                                {/* Product */}
-                                <div>
-                                    <p className="text-muted-foreground flex items-center gap-1 text-sm font-medium">
-                                        <Package className="h-3.5 w-3.5" />
-                                        Product
-                                    </p>
-                                    <p className="mt-1 text-sm font-medium">{product?.name ?? '-'}</p>
-                                    {product?.sku && <p className="text-muted-foreground text-xs">{product.sku}</p>}
-                                </div>
-
-                                {/* Qty */}
-                                <div>
-                                    <p className="text-muted-foreground text-sm font-medium">Qty Received</p>
-                                    <p className="mt-1 text-sm">
-                                        {inspection.receive_order_item?.quantity_received ?? '-'} {product?.unit ?? ''}
-                                    </p>
-                                </div>
-
-                                {/* Location */}
-                                <div>
-                                    <p className="text-muted-foreground flex items-center gap-1 text-sm font-medium">
-                                        <MapPin className="h-3.5 w-3.5" />
-                                        Location
-                                    </p>
-                                    <p className="mt-1 text-sm">{inspection.receive_order_item?.location?.name ?? '-'}</p>
-                                </div>
-
-                                {/* Inspector */}
-                                <div>
-                                    <p className="text-muted-foreground flex items-center gap-1 text-sm font-medium">
-                                        <User className="h-3.5 w-3.5" />
-                                        Inspector
-                                    </p>
-                                    <p className="mt-1 text-sm">
-                                        {inspection.inspector?.name ?? <span className="text-muted-foreground italic">Unassigned</span>}
-                                    </p>
-                                </div>
-
-                                {/* Inspection Date */}
-                                <div>
-                                    <p className="text-muted-foreground flex items-center gap-1 text-sm font-medium">
-                                        <CalendarIcon className="h-3.5 w-3.5" />
-                                        Inspection Date
-                                    </p>
-                                    <p className="mt-1 text-sm">
-                                        {inspection.inspection_date ? format(new Date(inspection.inspection_date), 'LLL dd, yyyy') : '-'}
-                                    </p>
-                                </div>
-
-                                {/* Checklist */}
-                                {inspection.checklist && (
-                                    <div>
-                                        <p className="text-muted-foreground text-sm font-medium">Checklist</p>
-                                        <p className="mt-1 text-sm">{inspection.checklist.name}</p>
-                                    </div>
-                                )}
-                            </div>
+                                </DetailField>
+                                <DetailField label="Product" icon={Package}>
+                                    {product?.name}
+                                    {product?.sku && <span className="text-muted-foreground block text-xs font-normal">{product.sku}</span>}
+                                </DetailField>
+                                <DetailField label="Qty Received">
+                                    {formatQuantity(inspection.receive_order_item?.quantity_received, product?.unit)}
+                                </DetailField>
+                                <DetailField label="Location" icon={MapPin}>
+                                    {inspection.receive_order_item?.location?.name}
+                                </DetailField>
+                                <DetailField label="Inspector" icon={User}>
+                                    {inspection.inspector?.name ?? <span className="text-muted-foreground font-normal italic">Unassigned</span>}
+                                </DetailField>
+                                <DetailField label="Inspection Date" icon={CalendarIcon}>
+                                    {formatDate(inspection.inspection_date)}
+                                </DetailField>
+                                {inspection.checklist && <DetailField label="Checklist">{inspection.checklist.name}</DetailField>}
+                            </DetailList>
                         </CardContent>
                     </Card>
 
@@ -693,7 +609,7 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                         <div>
                                             <p className="text-muted-foreground text-sm font-medium">Final Result</p>
                                             <div className="mt-1">
-                                                <Badge className={statusCfg.className}>{statusCfg.label}</Badge>
+                                                <StatusBadge domain="qc_inspection" status={inspection.status} />
                                             </div>
                                         </div>
 
@@ -707,7 +623,7 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                         {inspection.inspection_date && (
                                             <div>
                                                 <p className="text-muted-foreground text-sm font-medium">Inspection Date</p>
-                                                <p className="mt-1 text-sm">{format(new Date(inspection.inspection_date), 'LLL dd, yyyy HH:mm')}</p>
+                                                <p className="mt-1 text-sm">{formatDateTime(inspection.inspection_date)}</p>
                                             </div>
                                         )}
 
@@ -785,7 +701,7 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                                                             {batch &&
                                                                                 batch.map(
                                                                                     (item) =>
-                                                                                        item.product_id === product.id && (
+                                                                                        item.product_id === product?.id && (
                                                                                             <CommandItem
                                                                                                 key={item.id}
                                                                                                 onSelect={() => {
@@ -836,20 +752,15 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                                 </Button>
                                             </div>
                                         </div>
-                                        <Dialog open={approveDialogOpen} onOpenChange={setApproveDialogOpen}>
-                                            <DialogContent>
-                                                <DialogTitle>Assign to Batch {selectedBatch?.batch_number ?? 'New Batch'} ?</DialogTitle>
-                                                <DialogDescription>Confirm the batch assignment before approving this inspection.</DialogDescription>
-                                                <div className="mt-4 flex gap-4">
-                                                    <Button variant="default" onClick={() => handleApprove()}>
-                                                        Approve
-                                                    </Button>
-                                                    <Button variant="secondary" onClick={() => setApproveDialogOpen(false)}>
-                                                        Cancel
-                                                    </Button>
-                                                </div>
-                                            </DialogContent>
-                                        </Dialog>
+                                        <ConfirmDialog
+                                            open={approveDialogOpen}
+                                            onOpenChange={setApproveDialogOpen}
+                                            title={`Assign to batch ${selectedBatch?.batch_number ?? '(new batch)'}?`}
+                                            description="Approving adds the passed quantity to stock. This cannot be undone."
+                                            confirmLabel="Approve"
+                                            processing={submitProcessing}
+                                            onConfirm={handleApprove}
+                                        />
                                     </CardContent>
                                 </Card>
                             )}
@@ -861,19 +772,10 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                         <CardDescription>Approved by {inspection.approval?.approver?.name}</CardDescription>
                                     </CardHeader>
                                     <CardContent>
-                                        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                                            <div>
-                                                <p className="text-muted-foreground font-medium">Approved at: </p>
-                                                <p>
-                                                    {inspection.approval?.approved_at &&
-                                                        new Date(inspection.approval?.approved_at).toLocaleString('id-ID')}
-                                                </p>
-                                            </div>
-                                            <div>
-                                                <p className="text-muted-foreground font-medium">Approved by:</p>
-                                                <p>{inspection.approval?.approver?.name}</p>
-                                            </div>
-                                        </div>
+                                        <DetailList>
+                                            <DetailField label="Approved At">{formatDateTime(inspection.approval?.approved_at)}</DetailField>
+                                            <DetailField label="Approved By">{inspection.approval?.approver?.name}</DetailField>
+                                        </DetailList>
                                     </CardContent>
                                 </Card>
                             )}
@@ -896,22 +798,16 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                                 </TableRow>
                                             </TableHeader>
                                             <TableBody>
-                                                {inspection.results.map((result, index) => {
-                                                    const resCfg = resultConfig[result.result] ?? {
-                                                        label: result.result,
-                                                        className: 'bg-gray-100 text-gray-700',
-                                                    };
-                                                    return (
-                                                        <TableRow key={result.id}>
-                                                            <TableCell className="text-muted-foreground text-sm">{index + 1}</TableCell>
-                                                            <TableCell className="font-medium">{result.item_name}</TableCell>
-                                                            <TableCell className="text-center">
-                                                                <Badge className={resCfg.className}>{resCfg.label}</Badge>
-                                                            </TableCell>
-                                                            <TableCell className="text-muted-foreground text-sm">{result.notes ?? '-'}</TableCell>
-                                                        </TableRow>
-                                                    );
-                                                })}
+                                                {inspection.results.map((result, index) => (
+                                                    <TableRow key={result.id}>
+                                                        <TableCell className="text-muted-foreground text-sm">{index + 1}</TableCell>
+                                                        <TableCell className="font-medium">{result.item_name}</TableCell>
+                                                        <TableCell className="text-center">
+                                                            <StatusBadge domain="qc_check_result" status={result.result} />
+                                                        </TableCell>
+                                                        <TableCell className="text-muted-foreground text-sm">{result.notes ?? '-'}</TableCell>
+                                                    </TableRow>
+                                                ))}
                                             </TableBody>
                                         </Table>
                                     </CardContent>

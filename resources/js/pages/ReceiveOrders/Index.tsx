@@ -1,11 +1,12 @@
 import ContainerLayout from '@/components/container-layout';
+import PageHeader from '@/components/page-header';
 import { columns } from '@/components/receive-orders/columns';
 import { DataTable } from '@/components/receive-orders/data-table';
 import AppLayout from '@/layouts/app-layout';
 
-import { SharedData, type BreadcrumbItem } from '@/types';
+import { type BreadcrumbItem } from '@/types';
 import { ReceiveOrder } from '@/types/resources';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
@@ -19,12 +20,7 @@ export default function Index({ receiveOrders }: { receiveOrders: ReceiveOrder[]
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Receive Orders" />
             <ContainerLayout className="p-0">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h1 className="mb-4 text-2xl font-bold">Receive Orders</h1>
-                        <p className="text-muted-foreground mb-6 text-sm">List of receive orders.</p>
-                    </div>
-                </div>
+                <PageHeader title="Receive Orders" description="Goods received against purchase orders. Create a receipt from its purchase order." />
                 <div>
                     <DataTable columns={columns} data={receiveOrders} clientSide={true} onRowClick={(item) => router.visit(`/receive-orders/${item.id}`)} />
                 </div>

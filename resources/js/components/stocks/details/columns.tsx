@@ -5,23 +5,13 @@ import { Operation } from '@/types/resources';
 import { Link } from '@inertiajs/react';
 import { ColumnDef } from '@tanstack/react-table';
 import { MoreHorizontal } from 'lucide-react';
+import { formatDateTime } from '@/lib/format';
 
 export const columns: ColumnDef<Operation>[] = [
     {
         accessorKey: 'operation_date',
         header: 'Tanggal Operasi',
-        cell: ({ row }) => {
-            const date = new Date(row.original.operation_date);
-            const localeDateString = date.toLocaleDateString('id-ID', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-            });
-            return <span className="text-muted-foreground text-sm">{localeDateString}</span>;
-        },
+        cell: ({ row }) => <span className="text-muted-foreground text-sm">{formatDateTime(row.original.operation_date)}</span>,
         filterFn: (row, id, value) => {
             // value is expected to be a DateRange from react-day-picker: { from?: Date; to?: Date }
             if (!value || (!value.from && !value.to)) {

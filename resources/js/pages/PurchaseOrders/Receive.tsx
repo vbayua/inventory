@@ -1,9 +1,10 @@
 import ContainerLayout from '@/components/container-layout';
+import PageHeader from '@/components/page-header';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,38 +12,47 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import SelectCommand from '@/components/ui/select-command';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { formatDate } from '@/lib/format';
 import { BreadcrumbItem } from '@/types';
 import { Location, PurchaseOrder, PurchaseOrderItem } from '@/types/resources';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { format } from 'date-fns';
-import { ArrowLeft, ChevronDownIcon } from 'lucide-react';
+import { ChevronDownIcon } from 'lucide-react';
 import { SubmitEventHandler, useEffect, useState } from 'react';
 
-const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Purchase Orders',
-        href: '/purchase-orders',
-    },
-    {
-        title: 'Receive Items',
-        href: '',
-    },
-];
+/**
+ * One line of the receive form. `quantity_received` is the amount being received now, not the running total.
+ */
+type ReceiveFormItem = {
+    id: number;
+    product_id: number;
+    quantity_received: number;
+    location_id: number | null;
+};
 
 const outstandingQuantity = (item: PurchaseOrderItem): number => Math.max(0, item.quantity - (item.quantity_received ?? 0));
 
 const isFullyReceived = (item: PurchaseOrderItem): boolean => outstandingQuantity(item) === 0;
 
-const withOutstandingQuantity = (item: PurchaseOrderItem): PurchaseOrderItem => ({ ...item, quantity_received: outstandingQuantity(item) });
+const withOutstandingQuantity = (item: PurchaseOrderItem): ReceiveFormItem => ({
+    id: item.id,
+    product_id: item.product_id,
+    quantity_received: outstandingQuantity(item),
+    location_id: item.location_id ?? null,
+});
 
 export default function Receive({ purchaseOrder, locations, receiveAll }: { purchaseOrder: PurchaseOrder; locations: Location[]; receiveAll: boolean }) {
-    breadcrumbs[1].href = `/purchase-orders/${purchaseOrder.id}/receive`;
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: 'Purchase Orders', href: route('purchase-orders.index') },
+        { title: `PO ${purchaseOrder.po_number}`, href: route('purchase-orders.show', purchaseOrder.id) },
+        { title: 'Receive Items', href: route('purchase-orders.receive', purchaseOrder.id) },
+    ];
     const { data, setData, post, processing, errors } = useForm({
         purchase_order_id: purchaseOrder.id,
         receive_order_number: '',
         reference_number: '',
         receive_date: format(new Date(), 'yyyy-MM-dd'),
-        items: [] as PurchaseOrderItem[],
+        items: [] as ReceiveFormItem[],
         notes: '',
     });
 
@@ -104,29 +114,21 @@ export default function Receive({ purchaseOrder, locations, receiveAll }: { purc
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`Receive Items for PO - ${purchaseOrder.po_number}`} />
             <ContainerLayout>
-                <div className="space-y-6">
-                    <div className="mb-4">
-                        <Button variant={'link'} asChild>
-                            <Link href={route('purchase-orders.show', purchaseOrder.id)}>
-                                <ArrowLeft className="mr-2 h-4 w-4" />
-                                Back to Purchase Order {purchaseOrder.po_number}
+                <PageHeader
+                    title="Create Receive Order"
+                    description={
+                        <>
+                            Enter the quantity of items received for{' '}
+                            <Link href={route('purchase-orders.show', purchaseOrder.id)} className="text-foreground font-medium hover:underline">
+                                PO {purchaseOrder.po_number}
                             </Link>
-                        </Button>
-                    </div>
+                            .
+                        </>
+                    }
+                />
+                <div className="space-y-6">
                     <form onSubmit={receiveItemsHandler}>
                         <Card className="border-none">
-                            <CardHeader>
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <CardTitle>Create Receive Order</CardTitle>
-                                        <CardDescription>Enter the quantity of items received.</CardDescription>
-                                    </div>
-                                    <div>
-                                        <span className="text-muted-foreground text-sm">Purchase Order: {purchaseOrder.po_number}</span>
-                                    </div>
-                                </div>
-                                <hr className="my-2" />
-                            </CardHeader>
                             <CardContent>
                                 <div className="mb-4 space-y-2">
                                     <Label htmlFor="receive_order_number">Receive Order Number</Label>
@@ -153,7 +155,7 @@ export default function Receive({ purchaseOrder, locations, receiveAll }: { purc
                                     <Popover open={receiveDatePopoverOpen} onOpenChange={setReceiveDatePopoverOpen} defaultOpen={false}>
                                         <PopoverTrigger asChild>
                                             <Button variant="outline" className="w-full justify-between">
-                                                {data.receive_date ? format(new Date(`${data.receive_date}T00:00:00`), 'dd MMM yyyy') : 'Select receive date'}
+                                                {data.receive_date ? formatDate(data.receive_date) : 'Select receive date'}
                                             </Button>
                                         </PopoverTrigger>
                                         <PopoverContent className="w-auto p-0">

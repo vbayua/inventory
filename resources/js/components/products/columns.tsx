@@ -5,6 +5,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { DataTableColumnHeader } from '../data-table-column-header';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { formatDateTime } from '@/lib/format';
 
 const productTypeConfig = {
     RMP: {
@@ -95,30 +96,12 @@ export const columns: ColumnDef<Product>[] = [
     {
         accessorKey: 'created_at',
         header: 'created_at',
-        cell: ({ cell }) => {
-            const date = new Date(cell.getValue() as string);
-            return date.toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-        },
+        cell: ({ cell }) => formatDateTime(cell.getValue() as string),
     },
     {
         accessorKey: 'updated_at',
         header: 'Last Updated',
-        cell: ({ cell }) => {
-            const date = new Date(cell.getValue() as string);
-            return date.toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-        },
+        cell: ({ cell }) => formatDateTime(cell.getValue() as string),
     },
     {
         id: 'actions',

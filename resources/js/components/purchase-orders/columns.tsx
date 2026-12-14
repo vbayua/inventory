@@ -1,30 +1,10 @@
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
-import { Button } from '@/components/ui/button';
 import { PurchaseOrder } from '@/types/resources';
 import { Link } from '@inertiajs/react';
 import { ColumnDef } from '@tanstack/react-table';
-import { Eye } from 'lucide-react';
-import { Badge } from '../ui/badge';
+import { StatusBadge } from '@/components/status-badge';
+import { formatDate } from '@/lib/format';
 
-const statusConfig = {
-    pending:
-        { variant: 'outline', color: 'bg-yellow-100 text-yellow-800', label: 'Pending' },
-    partially_received:
-        { variant: 'secondary', color: 'bg-blue-600/20 border-blue-100 border-dashed', label: 'Partial' },
-    received:
-        { variant: 'secondary', color: 'bg-blue-800 border-blue-100 text-blue-100', label: 'Received' },
-    completed:
-        { variant: 'default', color: 'bg-green-800 border-green-100 text-green-100', label: 'Closed' },
-    cancelled:
-        { variant: 'destructive', color: 'bg-red-100 text-red-800', label: 'Cancelled' },
-} as const;
-
-const badge = (status: keyof typeof statusConfig) => {
-    return <Badge variant={statusConfig[status].variant} className={`capitalize ${statusConfig[status].color}`}>
-        <span className="capitalize">{statusConfig[status].label}</span>
-    </Badge>
-}
-console.log(statusConfig['pending' as keyof typeof statusConfig].color)
 export const columns: ColumnDef<PurchaseOrder>[] = [
     {
         id: 'po_number',
@@ -33,7 +13,11 @@ export const columns: ColumnDef<PurchaseOrder>[] = [
             return <DataTableColumnHeader column={column} title="PO Number" />;
         },
         cell: ({ cell }) => {
-            return <Link href={route('purchase-orders.show', { id: cell.row.original.id })}>{cell.getValue() as string}</Link>;
+            return (
+                <Link href={route('purchase-orders.show', { id: cell.row.original.id })} className="font-medium hover:underline">
+                    {cell.getValue() as string}
+                </Link>
+            );
         },
     },
     {
@@ -47,14 +31,7 @@ export const columns: ColumnDef<PurchaseOrder>[] = [
     {
         accessorKey: 'order_date',
         header: ({ column }) => <DataTableColumnHeader column={column} title="Order Date" />,
-        cell: ({ cell }) => {
-            const date = new Date(cell.getValue() as string);
-            return date.toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-            });
-        },
+        cell: ({ cell }) => formatDate(cell.getValue() as string),
         filterFn: (row, id, value) => {
             if (!value || (!value.from && !value.to)) return true;
 
@@ -82,8 +59,6 @@ export const columns: ColumnDef<PurchaseOrder>[] = [
     {
         accessorKey: 'status',
         header: 'Status',
-        cell: ({ cell }) => {
-            return badge(cell.getValue() as keyof typeof statusConfig);
-        },
+        cell: ({ cell }) => <StatusBadge domain="purchase_order" status={cell.getValue() as string} />,
     },
 ];

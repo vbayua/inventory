@@ -6,6 +6,7 @@ import { Link, router } from '@inertiajs/react'
 import { toast } from 'sonner'
 import { DataTableColumnHeader } from '../data-table-column-header'
 import { ArrowDown, ArrowUp, PlusCircle, Edit2 } from 'lucide-react';
+import { formatDateTime } from '@/lib/format';
 
 
 type Batch = {
@@ -134,22 +135,7 @@ export const columns: ColumnDef<AdjustmentIndex>[] = [
                 />
             )
         },
-        cell: ({ row }) => {
-            const date = new Date(row.original.created_at)
-            const localeDateString = date.toLocaleDateString('id-ID', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-            })
-            return (
-                <span className="text-sm text-muted-foreground" >
-                    {localeDateString}
-                </span >
-            )
-        }
+        cell: ({ row }) => <span className="text-muted-foreground text-sm">{formatDateTime(row.original.created_at)}</span>
     },
     {
         id: "actions",

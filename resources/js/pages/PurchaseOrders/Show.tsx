@@ -1,8 +1,11 @@
+import ConfirmDialog from '@/components/confirm-dialog';
 import ContainerLayout from '@/components/container-layout';
-import { Badge } from '@/components/ui/badge';
+import { DetailField, DetailList } from '@/components/detail-field';
+import PageHeader from '@/components/page-header';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -11,14 +14,14 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Separator } from '@/components/ui/separator';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
+import { formatCurrency, formatDate, formatDateTime, formatQuantity } from '@/lib/format';
 import { BreadcrumbItem } from '@/types';
 import { PurchaseOrder, ReceiveOrder } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, CheckIcon, File, FilePenIcon, Mail, MapPin, MoreHorizontalIcon, PenIcon, PhoneCall, User } from 'lucide-react';
+import { CheckIcon, File, FilePenIcon, Mail, MapPin, MoreHorizontalIcon, PenIcon, PhoneCall, User } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -33,21 +36,24 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-const statusConfig = {
-    pending:
-        { variant: 'outline', color: 'bg-yellow-100 text-yellow-800', label: 'Pending' },
-    partially_received:
-        { variant: 'secondary', color: 'bg-blue-600/20 border-blue-100 border-dashed', label: 'Partial' },
-    received:
-        { variant: 'secondary', color: 'bg-blue-800 border-blue-100 text-blue-100', label: 'Received' },
-    completed:
-        { variant: 'default', color: 'bg-green-800 border-green-100 text-green-100', label: 'Closed' },
-    cancelled:
-        { variant: 'destructive', color: 'bg-red-100 text-red-800', label: 'Cancelled' },
-} as const;
-const badge = (status: keyof typeof statusConfig) => {
-    return <Badge variant={statusConfig[status].variant} className={statusConfig[status].color}>{statusConfig[status].label}</Badge>;
-};
+/**
+ * Sends a status change and settles once Inertia finishes, so the confirm dialog can show progress
+ * and stay open if the server refuses.
+ */
+const putStatusChange = (url: string) =>
+    new Promise<void>((resolve, reject) => {
+        router.put(
+            url,
+            {},
+            {
+                onSuccess: () => resolve(),
+                onError: (errors) => {
+                    toast.error(errors.message ?? 'Action failed.');
+                    reject(errors);
+                },
+            },
+        );
+    });
 
 export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: PurchaseOrder; receiveOrders: ReceiveOrder[] }) {
     breadcrumbs[1].href = `/purchase-orders/${purchaseOrder.id}`;
@@ -75,145 +81,97 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
         }
     };
 
-    const cancelPurchaseOrder = () => {
-        router.put(
-            route('purchase-orders.cancel', purchaseOrder.id),
-            {},
-            {
-                onSuccess: () => {
-                    router.reload({ only: ['purchase-orders'] });
-                },
-                onError: (errors) => {
-                    toast.error(errors.message);
-                },
-            }
-        );
-    };
+    const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+    const [closeDialogOpen, setCloseDialogOpen] = useState(false);
 
-    const closePurchaseOrder = () => {
-        router.put(
-            route('purchase-orders.close', { id: purchaseOrder.id }),
-            {},
-            {
-                onSuccess: () => {
-                    router.reload({ only: ['purchase-orders'] });
-                },
-                onError: (errors) => {
-                    toast.error(errors.message);
-                },
-            },
-        );
-    };
+    const canCancel = purchaseOrder.status !== 'cancelled' && receiveOrders.length === 0;
 
+    const orderTotal = purchaseOrder.items?.reduce((total, item) => total + item.quantity * item.price, 0) ?? 0;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`PO - ${purchaseOrder.po_number}`} />
             <ContainerLayout>
-                <div className="mb-6 grid grid-cols-1 gap-6">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <Button variant={'link'} asChild>
-                                <Link href={route('purchase-orders.index')}>
-                                    <ArrowLeft className="mr-2 h-4 w-4" />
-                                    Back to Purchase Orders
+                <PageHeader
+                    title={`PO ${purchaseOrder.po_number}`}
+                    badge={<StatusBadge domain="purchase_order" status={purchaseOrder.status} />}
+                    description={purchaseOrder.supplier?.partner?.name}
+                    actions={
+                        <ButtonGroup>
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={route('purchase-orders.receive', { purchase_order: purchaseOrder.id, receive_all: true })}>
+                                    <FilePenIcon />
+                                    Create Receive Order
                                 </Link>
                             </Button>
-                        </div>
-                    </div>
-
-                    <Card>
-                        <CardHeader className="flex flex-col justify-between md:flex-row">
-                            <div>
-                                <CardTitle>Purchase Order Details</CardTitle>
-                                <CardDescription>Detail information about the purchase order.</CardDescription>
-                            </div>
-                            <div className="mt-4 flex items-center space-x-2 md:mt-0">
-                                <ButtonGroup>
-                                    <Button variant="outline" size="sm" asChild>
-                                        <Link href={route('purchase-orders.receive', { purchase_order: purchaseOrder.id, receive_all: true })}>
-                                            <FilePenIcon />
-                                            Create Receive Order
-                                        </Link>
+                            {purchaseOrder.status !== 'completed' && (
+                                <Button variant="outline" size="sm" onClick={() => setCloseDialogOpen(true)}>
+                                    <CheckIcon />
+                                    Mark as Complete
+                                </Button>
+                            )}
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="outline" size="sm" aria-label="More actions">
+                                        <MoreHorizontalIcon />
                                     </Button>
-                                    <ButtonGroup>
-                                        {purchaseOrder.status !== 'completed' &&
-                                            <Button variant="outline" size="sm" onClick={closePurchaseOrder}>
-                                            <CheckIcon />
-                                            Mark as Complete
-                                            </Button>
-                                        }
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="outline" size="sm">
-                                                    <MoreHorizontalIcon />
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="start">
-                                                {/*<DropdownMenuLabel>Order Action</DropdownMenuLabel>*/}
-                                                <DropdownMenuGroup>
-                                                    <DropdownMenuItem asChild>
-                                                        <Link href={route('purchase-orders.receive', { purchase_order: purchaseOrder.id, receive_all: true })}>
-                                                            <ArrowLeft className="mr-2 h-4 w-4" />
-                                                            Create Receive Order
-                                                        </Link>
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuItem asChild>
-                                                        <a href={route('purchase-orders.show', purchaseOrder.id)} target="_blank" rel="noopener noreferrer">
-                                                            <File className="mr-2 h-4 w-4" />
-                                                            Export as PDF
-                                                        </a>
-                                                    </DropdownMenuItem>
-                                                    {/* Add more actions here if needed */}
-                                                </DropdownMenuGroup>
-                                                <DropdownMenuSeparator />
-                                                {purchaseOrder.status !== 'cancelled' && receiveOrders && receiveOrders.length === 0 && (
-                                                    <DropdownMenuGroup>
-                                                        <DropdownMenuItem variant={'destructive'} asChild>
-                                                            <Button variant={'link'} onClick={cancelPurchaseOrder} className="w-full">Cancel Order</Button>
-                                                        </DropdownMenuItem>
-                                                    </DropdownMenuGroup>
-                                                )}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </ButtonGroup>
-                                </ButtonGroup>
-                            </div>
-                        </CardHeader>
-                    </Card>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuGroup>
+                                        <DropdownMenuItem asChild>
+                                            <a href={route('purchase-orders.show', purchaseOrder.id)} target="_blank" rel="noopener noreferrer">
+                                                <File className="mr-2 h-4 w-4" />
+                                                Export as PDF
+                                            </a>
+                                        </DropdownMenuItem>
+                                    </DropdownMenuGroup>
+                                    {canCancel && (
+                                        <>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem variant="destructive" onSelect={() => setCancelDialogOpen(true)}>
+                                                Cancel Order
+                                            </DropdownMenuItem>
+                                        </>
+                                    )}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </ButtonGroup>
+                    }
+                />
 
+                <ConfirmDialog
+                    open={closeDialogOpen}
+                    onOpenChange={setCloseDialogOpen}
+                    title={`Mark PO ${purchaseOrder.po_number} as complete?`}
+                    description="The order is closed and no more items can be received against it."
+                    confirmLabel="Mark as Complete"
+                    onConfirm={() => putStatusChange(route('purchase-orders.close', { id: purchaseOrder.id }))}
+                />
+                <ConfirmDialog
+                    open={cancelDialogOpen}
+                    onOpenChange={setCancelDialogOpen}
+                    title={`Cancel PO ${purchaseOrder.po_number}?`}
+                    description="The order is cancelled and cannot be received. This cannot be undone."
+                    confirmLabel="Cancel Order"
+                    cancelLabel="Keep Order"
+                    confirmVariant="destructive"
+                    onConfirm={() => putStatusChange(route('purchase-orders.cancel', purchaseOrder.id))}
+                />
+
+                <div className="grid grid-cols-1 gap-6">
                     <Card>
-                        <CardHeader>
-                            <CardTitle>Basic Details</CardTitle>
-                        </CardHeader>
                         <CardContent>
-                            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                                <div>
-                                    <p className="text-muted-foreground text-sm">PO Number</p>
-                                    <p className="text-lg font-medium">{purchaseOrder.po_number}</p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground text-sm">Order Date</p>
-                                    <p className="text-lg font-medium">{new Date(purchaseOrder.order_date).toLocaleDateString('id-ID')}</p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground text-sm">Expected Delivery Date</p>
-                                    <p className="text-lg font-medium">
-                                        {purchaseOrder.expected_delivery_date
-                                            ? new Date(purchaseOrder.expected_delivery_date).toLocaleDateString('id-ID')
-                                            : '-'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground text-sm">Status</p>
-                                    {badge(purchaseOrder.status as keyof typeof statusConfig)}
-                                </div>
-                            </div>
+                            <DetailList className="lg:grid-cols-4">
+                                <DetailField label="PO Number">{purchaseOrder.po_number}</DetailField>
+                                <DetailField label="Order Date">{formatDate(purchaseOrder.order_date)}</DetailField>
+                                <DetailField label="Expected Delivery Date">{formatDate(purchaseOrder.expected_delivery_date)}</DetailField>
+                                <DetailField label="Total">{formatCurrency(orderTotal)}</DetailField>
+                            </DetailList>
                         </CardContent>
                     </Card>
 
-                    <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-                        <Card className="col-span-2">
+                    <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+                        <Card className="md:col-span-2">
                             <CardHeader>
                                 <CardTitle>Items</CardTitle>
                             </CardHeader>
@@ -223,49 +181,35 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                         <TableRow>
                                             <TableHead>Product</TableHead>
                                             <TableHead className="text-right">Price</TableHead>
-                                            <TableHead className="text-center">Order Qty</TableHead>
+                                            <TableHead className="text-right">Order Qty</TableHead>
                                             <TableHead className="text-right">Subtotal</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {purchaseOrder.items?.map((item) => (
                                             <TableRow key={item.id}>
-                                                <TableCell className="md:text-xl">
-                                                    {item.product?.name} <span className="text-muted-foreground">({item.product?.sku})</span>
+                                                <TableCell>
+                                                    <div className="font-medium">{item.product?.name}</div>
+                                                    <div className="text-muted-foreground text-xs">{item.product?.sku}</div>
                                                 </TableCell>
-                                                <TableCell className="text-right">
-                                                    {Number(item.price).toLocaleString('id-ID', {
-                                                        style: 'currency',
-                                                        currency: 'IDR',
-                                                        minimumFractionDigits: 0,
-                                                    })}
+                                                <TableCell className="text-right tabular-nums">{formatCurrency(item.price)}</TableCell>
+                                                <TableCell className="text-right tabular-nums">
+                                                    {formatQuantity(item.quantity, item.product?.unit)}
                                                 </TableCell>
-                                                <TableCell className="text-center md:text-xl">x {item.quantity}</TableCell>
-                                                <TableCell className="text-right">
-                                                    {(item.quantity * item.price).toLocaleString('id-ID', {
-                                                        style: 'currency',
-                                                        currency: 'IDR',
-                                                        minimumFractionDigits: 0,
-                                                    })}
+                                                <TableCell className="text-right tabular-nums">
+                                                    {formatCurrency(item.quantity * item.price)}
                                                 </TableCell>
                                             </TableRow>
                                         ))}
-                                        <TableRow>
-                                            <TableCell colSpan={3} className="text-2xl font-semibold max-md:py-6 md:text-right">
-                                                Total{' '}
-                                                <span className="md:hidden">
-                                                    {purchaseOrder.items
-                                                        ?.reduce((acc, item) => acc + item.quantity * item.price, 0)
-                                                        .toLocaleString('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 })}
-                                                </span>
-                                            </TableCell>
-                                            <TableCell className="py-6 text-2xl font-semibold max-md:hidden">
-                                                {purchaseOrder.items
-                                                    ?.reduce((acc, item) => acc + item.quantity * item.price, 0)
-                                                    .toLocaleString('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 })}
-                                            </TableCell>
-                                        </TableRow>
                                     </TableBody>
+                                    <TableFooter>
+                                        <TableRow>
+                                            <TableCell colSpan={3} className="text-right font-semibold">
+                                                Total
+                                            </TableCell>
+                                            <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(orderTotal)}</TableCell>
+                                        </TableRow>
+                                    </TableFooter>
                                 </Table>
                             </CardContent>
                         </Card>
@@ -274,39 +218,20 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                 <CardTitle>Supplier</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <div className="space-y-2">
-                                    <div className="flex items-center gap-2">
-                                        <User className="mr-2 inline-block h-4 w-4" />
-                                        <div>
-                                            <p className="text-muted-foreground text-sm">Name</p>
-                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.partner?.name}</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex items-center gap-2">
-                                        <PhoneCall className="mr-2 inline-block h-4 w-4" />
-                                        <div>
-                                            <p className="text-muted-foreground text-sm">Phone Number</p>
-                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.phone_number || purchaseOrder.supplier?.partner?.phone_number || '-'}</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex items-center gap-2">
-                                        <Mail className="mr-2 inline-block h-4 w-4" />
-                                        <div>
-                                            <p className="text-muted-foreground text-sm">Email</p>
-                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.email || purchaseOrder.supplier?.partner?.email || '-'}</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex items-center gap-2">
-                                        <MapPin className="mr-2 inline-block h-4 w-4" />
-                                        <div>
-                                            <p className="text-muted-foreground text-sm">Address</p>
-                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.address || purchaseOrder.supplier?.partner?.address || '-'}</p>
-                                        </div>
-                                    </div>
-                                </div>
+                                <DetailList className="sm:grid-cols-1 lg:grid-cols-1">
+                                    <DetailField label="Name" icon={User}>
+                                        {purchaseOrder.supplier?.partner?.name}
+                                    </DetailField>
+                                    <DetailField label="Phone Number" icon={PhoneCall}>
+                                        {purchaseOrder.supplier?.phone_number || purchaseOrder.supplier?.partner?.phone_number}
+                                    </DetailField>
+                                    <DetailField label="Email" icon={Mail}>
+                                        {purchaseOrder.supplier?.email || purchaseOrder.supplier?.partner?.email}
+                                    </DetailField>
+                                    <DetailField label="Address" icon={MapPin}>
+                                        {purchaseOrder.supplier?.address || purchaseOrder.supplier?.partner?.address}
+                                    </DetailField>
+                                </DetailList>
                             </CardContent>
                         </Card>
                         <div className="col-span-2 space-y-6">
@@ -345,9 +270,8 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                             </Card>
                         </div>
                     </div>
-                    <Separator />
-                    <div>
-                        <Card>
+                    <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+                        <Card className="md:col-span-2">
                             <CardHeader>
                                 <CardTitle>Receive Orders</CardTitle>
                             </CardHeader>
@@ -362,16 +286,29 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        {receiveOrders.map((receiveOrder) => (
-                                            <TableRow key={receiveOrder.id} onClick={() => {
-                                                router.visit(`/receive-orders/${receiveOrder.id}`);
-                                            }}>
-                                                <TableCell>{receiveOrder.receive_number}</TableCell>
-                                                <TableCell>{receiveOrder.receive_date}</TableCell>
-                                                <TableCell>{receiveOrder.notes ?? '-'}</TableCell>
-                                                <TableCell>{receiveOrder.user?.name ?? '-'}</TableCell>
+                                        {receiveOrders.length === 0 ? (
+                                            <TableRow>
+                                                <TableCell colSpan={4} className="text-muted-foreground h-20 text-center">
+                                                    Nothing received yet.
+                                                </TableCell>
                                             </TableRow>
-                                        ))}
+                                        ) : (
+                                            receiveOrders.map((receiveOrder) => (
+                                                <TableRow key={receiveOrder.id} className="hover:bg-muted/50">
+                                                    <TableCell>
+                                                        <Link
+                                                            href={route('receive-orders.show', receiveOrder.id)}
+                                                            className="font-medium hover:underline"
+                                                        >
+                                                            {receiveOrder.receive_number}
+                                                        </Link>
+                                                    </TableCell>
+                                                    <TableCell>{formatDate(receiveOrder.receive_date)}</TableCell>
+                                                    <TableCell>{receiveOrder.notes ?? '-'}</TableCell>
+                                                    <TableCell>{receiveOrder.user?.name ?? '-'}</TableCell>
+                                                </TableRow>
+                                            ))
+                                        )}
                                     </TableBody>
                                 </Table>
                             </CardContent>
@@ -381,20 +318,11 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                 <CardTitle>Audit</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <div className="space-y-2">
-                                    <div>
-                                        <p className="text-muted-foreground text-sm">Created By</p>
-                                        <p className="text-lg font-medium">{purchaseOrder.user?.name || '-'}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-muted-foreground text-sm">Last Updated</p>
-                                        <p className="text-lg font-medium">{new Date(purchaseOrder.updated_at ?? '').toLocaleString('id-ID')}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-muted-foreground text-sm">Created At</p>
-                                        <p className="text-lg font-medium">{new Date(purchaseOrder.created_at ?? '').toLocaleString('id-ID')}</p>
-                                    </div>
-                                </div>
+                                <DetailList className="sm:grid-cols-1 lg:grid-cols-1">
+                                    <DetailField label="Created By">{purchaseOrder.user?.name}</DetailField>
+                                    <DetailField label="Created At">{formatDateTime(purchaseOrder.created_at)}</DetailField>
+                                    <DetailField label="Last Updated">{formatDateTime(purchaseOrder.updated_at)}</DetailField>
+                                </DetailList>
                             </CardContent>
                         </Card>
                     </div>

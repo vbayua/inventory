@@ -1,4 +1,5 @@
 import ContainerLayout from '@/components/container-layout';
+import PageHeader from '@/components/page-header';
 import { columns } from '@/components/operations/columns';
 import { DataTable } from '@/components/operations/data-table';
 import { buttonVariants } from '@/components/ui/button';
@@ -20,16 +21,16 @@ export default function Index({ operations }: { operations: any[] }) {
             <Head title="Operation List" />
 
             <ContainerLayout>
-                <div className="mb-4 flex items-center justify-between">
-                    <div>
-                        <h1 className="mb-4 text-2xl font-bold">Operasi Stok</h1>
-                        <p className="text-muted-foreground mb-6 text-sm">List operasi stok</p>
-                    </div>
-                    <Link className={buttonVariants({ variant: 'default' })} href={`/operations/create`}>
-                        <PlusIcon className="mr-2 h-4 w-4" />
-                        Buat Operasi Stok
-                    </Link>
-                </div>
+                <PageHeader
+                    title="Operasi Stok"
+                    description="List operasi stok"
+                    actions={
+                        <Link className={buttonVariants({ variant: 'default' })} href={route('operations.create')}>
+                            <PlusIcon />
+                            Buat Operasi Stok
+                        </Link>
+                    }
+                />
                 <DataTable columns={columns} data={operations} clientSide={true} />
             </ContainerLayout>
         </AppLayout>

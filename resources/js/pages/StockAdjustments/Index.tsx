@@ -1,6 +1,8 @@
-import ContainerLayout from "@/components/container-layout";
+import ContainerLayout from '@/components/container-layout';
+import PageHeader from '@/components/page-header';
 import { DataTable } from "@/components/stock-adjustments/data-table";
 import AppLayout from "@/layouts/app-layout";
+import { type BreadcrumbItem } from '@/types';
 import { Head } from "@inertiajs/react";
 import { columns } from "@/components/stock-adjustments/columns";
 
@@ -43,17 +45,19 @@ type AdjustmentIndex = {
     operation_date: string;
 }
 
+const breadcrumbs: BreadcrumbItem[] = [
+    {
+        title: 'Stock Adjustments',
+        href: '/stock-adjustments',
+    },
+];
+
 export default function Index({ stock_adjustments }: { stock_adjustments: AdjustmentIndex[] }) {
     return (
-        <AppLayout>
+        <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Stock Adjustments" />
             <ContainerLayout>
-                <div className="flex items-center justify-between mb-4">
-                    <div>
-                        <h1 className="text-2xl font-bold mb-4">Stock Adjustments</h1>
-                        <p className="text-sm text-muted-foreground mb-6">Stock adjustments log</p>
-                    </div>
-                </div>
+                <PageHeader title="Stock Adjustments" description="Stock adjustments log. Adjust a stock line from its detail page." />
                 <DataTable columns={columns} data={stock_adjustments} clientSide={true} />
             </ContainerLayout>
         </AppLayout>

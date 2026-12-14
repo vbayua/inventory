@@ -1,3 +1,4 @@
+import { statusLabel } from '@/components/status-badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { Table } from '@tanstack/react-table';
@@ -58,21 +59,6 @@ function resolveQuickDate(value: string): { from: Date; to: Date } {
     }
 }
 
-const statusConfig = (status: string) => {
-    switch (status) {
-        case 'pending':
-            return { color: 'bg-yellow-100 text-yellow-800', label: 'Pending' };
-        case 'partially_received':
-            return { color: 'bg-green-100 text-green-800', label: 'Partially Received' };
-        case 'received':
-            return { color: 'bg-blue-100 text-blue-800', label: 'Received' };
-        case 'cancelled':
-            return { color: 'bg-red-100 text-red-800', label: 'Cancelled' };
-        default:
-            return { color: 'gray', label: 'Unknown' };
-    }
-};
-
 export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>) {
     const isFiltered = table.getState().columnFilters.length > 0;
     const [dateRange, setDateRange] = React.useState<DateRange | undefined>();
@@ -90,7 +76,7 @@ export function DataTableToolbar<TData>({ table }: DataTableToolbarProps<TData>)
 
     const statusFilterOptions = statusColumn
         ? Array.from(statusColumn.getFacetedUniqueValues().entries()).map(([value]) => ({
-              label: statusConfig(String(value)).label,
+              label: statusLabel('purchase_order', String(value)),
               value: String(value),
           }))
         : null;

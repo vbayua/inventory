@@ -247,7 +247,7 @@ export interface ReceiveOrder {
     receive_order_items?: ReceiveOrderItem[];
     user_id?: number;
     user?: User;
-    qc_inspection?: QcInspection;
+    qc_inspections?: QcInspection[];
     receive_order_items_sum_quantity_received?: number;
 }
 

@@ -1,4 +1,5 @@
 import ContainerFormLayout from '@/components/container-form-layout';
+import PageHeader from '@/components/page-header';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -6,10 +7,10 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
+import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BreadcrumbItem } from '@/types';
 import { Product, Supplier } from '@/types/resources';
@@ -93,11 +94,7 @@ export default function Create({ suppliers }: { suppliers: Supplier[] }) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Create Purchase Order" />
             <ContainerFormLayout>
-            <div className="mb-6 md:mb-12">
-                <h1 className="mb-4 text-xl font-bold">Create Purchase Order</h1>
-                <p className="text-muted-foreground mb-6 text-sm">Create a new purchase order.</p>
-                <Separator />
-            </div>
+                <PageHeader title="Create Purchase Order" description="Create a new purchase order." />
                 <form className="space-y-6" onSubmit={createPOHandler}>
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                         <div className="md:col-span-2">
@@ -293,10 +290,10 @@ export default function Create({ suppliers }: { suppliers: Supplier[] }) {
                                                         />
                                                     </TableCell>
                                                     <TableCell>
-                                                        {(
+                                                        {formatCurrency(
                                                             Number(data.items.find((item) => item.product_id === product.id)?.price || 0) *
-                                                            Number(data.items.find((item) => item.product_id === product.id)?.quantity || 1)
-                                                        ).toLocaleString('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 })}
+                                                                Number(data.items.find((item) => item.product_id === product.id)?.quantity || 1),
+                                                        )}
                                                     </TableCell>
                                                     <TableCell>
                                                         <Button variant="destructive" size="icon" onClick={() => removeItem(product)}>
@@ -352,7 +349,7 @@ export default function Create({ suppliers }: { suppliers: Supplier[] }) {
                             name="total_price"
                             type="text"
                             placeholder="Total Price"
-                            value={`Rp. ${totalPrice.toLocaleString('id-ID')}`}
+                            value={formatCurrency(totalPrice)}
                             readOnly
                             className="bg-blue-600/20 border-b-blue-100 w-full cursor-not-allowed text-right align-middle text-4xl font-semibold tracking-wide"
                         />

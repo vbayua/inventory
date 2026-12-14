@@ -2,7 +2,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Status } from '@/types/resources';
 import { Link } from '@inertiajs/react';
 import { Hash, MapPin, Package, Truck, Warehouse } from 'lucide-react';
-import { Badge } from '../ui/badge';
+import { StatusBadge } from '@/components/status-badge';
+import { formatQuantity } from '@/lib/format';
 import { Button } from '../ui/button';
 import { Separator } from '../ui/separator';
 
@@ -31,28 +32,12 @@ export default function StockDetailCard({
     status: Status | undefined;
     minimum_quantity: number | undefined;
 }) {
-    const getStatusBadge = () => {
-        switch (status) {
-            case 'out_of_stock':
-                return (
-                    <Badge variant="destructive" className="bg-red-100 text-red-800">
-                        Expired
-                    </Badge>
-                );
-            case 'low_stock':
-                return <Badge className="bg-orange-100 text-orange-800">Low Stock</Badge>;
-            case 'reserved':
-                return <Badge className="bg-yellow-100 text-yellow-800">Reserved</Badge>;
-            default:
-                return <Badge className="bg-green-100 text-green-800">Available</Badge>;
-        }
-    };
     return (
         <Card>
             <CardHeader>
                 <div className="flex items-start justify-between">
                     <CardTitle>Detail Stok</CardTitle>
-                    {getStatusBadge()}
+                    <StatusBadge domain="stock" status={status} />
                 </div>
             </CardHeader>
             <CardContent>
@@ -112,18 +97,18 @@ export default function StockDetailCard({
                 <div className="w-full">
                     <div className="flex items-center justify-between">
                         <CardDescription className="text-muted-foreground text-sm">Quantity</CardDescription>
-                        <p className="text-primary text-2xl font-medium">{`${quantity} ${unit}`}</p>
+                        <p className="text-primary text-2xl font-medium tabular-nums">{formatQuantity(quantity, unit)}</p>
                     </div>
                     {pickable_quantity !== undefined && pickable_quantity !== quantity && (
                         <div className="mt-2 flex items-center justify-between">
-                            <CardDescription className="text-muted-foreground text-sm">Pickable (held by picks: {Number(quantity) - pickable_quantity} {unit})</CardDescription>
-                            <p className="text-lg font-medium">{`${pickable_quantity} ${unit}`}</p>
+                            <CardDescription className="text-muted-foreground text-sm">Pickable (held by picks: {formatQuantity(Number(quantity) - pickable_quantity, unit)})</CardDescription>
+                            <p className="text-lg font-medium tabular-nums">{formatQuantity(pickable_quantity, unit)}</p>
                         </div>
                     )}
                     <Separator className="my-3" />
                     <div className="mt-2 flex items-center justify-between">
                         <CardDescription className="text-muted-foreground text-sm">Minimum Quantity</CardDescription>
-                        <p className="text-muted-foreground text-sm">{`${minimum_quantity} ${unit}`}</p>
+                        <p className="text-muted-foreground text-sm tabular-nums">{formatQuantity(minimum_quantity, unit)}</p>
                     </div>
                 </div>
             </CardFooter>

@@ -21,6 +21,7 @@ import InboundSection from './page-components/Create/InboundSection';
 import OutboundSection from './page-components/Create/OutboundSection';
 import TransferSection from './page-components/Create/TransferSection';
 import ContainerFormLayout from '@/components/container-form-layout';
+import PageHeader from '@/components/page-header';
 import ReturnSection from './page-components/Create/ReturnSection';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
@@ -143,7 +144,10 @@ export default function Create({
                     )}
                 >
                 <form onSubmit={createOperation} className="mb-6 space-y-6">
-                    <h1 className="mb-12 text-2xl font-semibold">Operasi Stok - {operationTypeData}</h1>
+                    <PageHeader
+                        title="Operasi Stok"
+                        description={operationTypes.find((type) => type.value === operationTypeData)?.label}
+                    />
 
                     <div>
                         <Select onValueChange={toggleOperationType} value={operationTypeData}>

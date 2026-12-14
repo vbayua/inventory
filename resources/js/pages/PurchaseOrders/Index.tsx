@@ -1,11 +1,14 @@
 import ContainerLayout from '@/components/container-layout';
+import PageHeader from '@/components/page-header';
 import { columns } from '@/components/purchase-orders/columns';
 import { DataTable } from '@/components/purchase-orders/data-table';
 import AppLayout from '@/layouts/app-layout';
 
 import { SharedData, type BreadcrumbItem } from '@/types';
 import { PurchaseOrder } from '@/types/resources';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Button } from '@/components/ui/button';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { PlusIcon } from 'lucide-react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
@@ -20,12 +23,20 @@ export default function Index({ purchaseOrders }: { purchaseOrders: PurchaseOrde
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Purchase Orders" />
             <ContainerLayout className="p-0">
-                <div className="mb-4 flex items-center justify-between">
-                    <div>
-                        <h1 className="mb-4 text-2xl font-bold">Purchase Orders</h1>
-                        <p className="text-muted-foreground mb-6 text-sm">List of purchase orders.</p>
-                    </div>
-                </div>
+                <PageHeader
+                    title="Purchase Orders"
+                    description="Orders placed with suppliers and how much has been received."
+                    actions={
+                        permissions.create && (
+                            <Button asChild>
+                                <Link href={route('purchase-orders.create')}>
+                                    <PlusIcon />
+                                    Create Purchase Order
+                                </Link>
+                            </Button>
+                        )
+                    }
+                />
                 <div>
                     <DataTable columns={columns} data={purchaseOrders} clientSide={true} onRowClick={(item) => router.visit(`/purchase-orders/${item.id}`)} />
                 </div>

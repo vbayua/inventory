@@ -1,17 +1,22 @@
 import ContainerLayout from '@/components/container-layout';
-import { Badge } from '@/components/ui/badge';
+import { DetailField, DetailList } from '@/components/detail-field';
+import PageHeader from '@/components/page-header';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { formatCurrency, formatQuantity } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { ExternalLink } from 'lucide-react';
-import { toast } from 'sonner';
 
 interface Supplier {
     id?: string;
     name?: string;
+    partner?: {
+        name?: string;
+    };
     pivot?: {
         price?: string;
     };
@@ -29,7 +34,7 @@ interface Product {
 export default function Show({ product, suppliers, total_stock_qty }: { product: Product; suppliers: Supplier[]; total_stock_qty: number }) {
     const breadcrumbs: BreadcrumbItem[] = [
         {
-            title: 'Product',
+            title: 'Products',
             href: '/products',
         },
         {
@@ -38,110 +43,50 @@ export default function Show({ product, suppliers, total_stock_qty }: { product:
         },
     ];
 
-    const deleteProduct = (id: number) => {
-        if (confirm('Are you sure you want to delete this product?')) {
-            // Call the delete API endpoint
-            router.delete(`/products/${id}`, {
-                onSuccess: () => {
-                    toast.success('Product deleted successfully');
-                },
-                onError: () => {
-                    toast.error('Failed to delete product');
-                },
-            });
-        }
-    };
-
-    const getStockBadge = (status: string) => {
-        const colors = {
-            available: 'bg-green-100 text-green-800',
-            out_of_stock: 'bg-red-100 text-red-800',
-        };
-
-        return colors[status as keyof typeof colors] || colors['available'];
-    };
     const stockStatus = total_stock_qty > 0 ? 'available' : 'out_of_stock';
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`${product?.name}`} />
             <ContainerLayout>
-                <div className="p-4">
-                    <div className="mb-6 flex items-center justify-between">
-                        <div>
-                            <h2 className="mb-2.5 text-3xl font-semibold">{product.name}</h2>
-                            <p className="text-muted-foreground text-sm">Kode Item: {product.sku}</p>
-                        </div>
-                        <div className="space-x-2">
-                            <Button variant={'outline'} asChild>
-                                <Link href={route('products.edit', product.id)}>Edit Product</Link>
-                            </Button>
-                        </div>
-                    </div>
-                    <hr className="my-8 h-px border-0 bg-gray-200 dark:bg-gray-700" />
-                    <div className="my-8 grid grid-cols-2 gap-4">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="text-xl">Nama Brand</CardTitle>
-                                <CardDescription>Nama brand product</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-md">{product.brand_name ?? '-'}</p>
-                            </CardContent>
-                        </Card>
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="text-xl">Scientific Name (Inci Name)</CardTitle>
-                                <CardDescription>Inci name product</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-md">{product.scientific_name ?? '-'}</p>
-                            </CardContent>
-                        </Card>
-                    </div>
+                <PageHeader
+                    title={product.name}
+                    description={`Kode Item: ${product.sku}`}
+                    actions={
+                        <Button variant="outline" asChild>
+                            <Link href={route('products.edit', product.id)}>Edit Product</Link>
+                        </Button>
+                    }
+                />
+                <div className="space-y-6">
                     <Card>
-                        <CardHeader>
-                            <CardTitle className="text-xl">Manufacturer</CardTitle>
-                            <CardDescription>Pabrik pembuat product</CardDescription>
-                        </CardHeader>
                         <CardContent>
-                            <p className="text-md">{product.manufacturer_name ?? '-'}</p>
+                            <DetailList>
+                                <DetailField label="Nama Brand">{product.brand_name}</DetailField>
+                                <DetailField label="Scientific Name (INCI Name)">{product.scientific_name}</DetailField>
+                                <DetailField label="Manufacturer">{product.manufacturer_name}</DetailField>
+                                <DetailField label="Unit">{product.unit}</DetailField>
+                            </DetailList>
                         </CardContent>
                     </Card>
-                    <div className="mt-4 grid grid-cols-2 gap-4">
-                        <Card>
-                            <CardHeader className="grid grid-cols-2">
-                                <CardTitle className="text-lg font-semibold">Jumlah Stock</CardTitle>
-                                <div data-slot="card-action" className="col-start-2 row-span-2 row-start-1 self-start justify-self-end">
-                                    <Button variant={'ghost'} size={'sm'} asChild>
-                                        <Link href={route('stocks.index', { product_sku: product.sku })}>
-                                            View
-                                            <ExternalLink className="h-3 w-3" />
-                                        </Link>
-                                    </Button>
-                                </div>
-                            </CardHeader>
-                            <CardContent>
-                                <h3 className="text-foreground text-2xl font-medium">{total_stock_qty.toString()}</h3>
-                            </CardContent>
-                            <CardFooter className="space-x-2">
-                                <span className="text-foreground text-light text-sm">Status:</span>
-                                <Badge variant={'secondary'} className={getStockBadge(stockStatus)}>
-                                    {stockStatus === 'available' ? 'Available' : 'Out Of Stock'}
-                                </Badge>
-                            </CardFooter>
-                        </Card>
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="text-lg font-semibold">Unit</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <h3 className="text-foreground text-2xl font-medium">{product.unit}</h3>
-                            </CardContent>
-                        </Card>
-                    </div>
-                    <Card className="mt-8">
+                    <Card>
+                        <CardHeader className="flex flex-row items-center justify-between">
+                            <CardTitle>Jumlah Stock</CardTitle>
+                            <Button variant="ghost" size="sm" asChild>
+                                <Link href={route('stocks.index', { product_sku: product.sku })}>
+                                    View
+                                    <ExternalLink className="h-3 w-3" />
+                                </Link>
+                            </Button>
+                        </CardHeader>
+                        <CardContent className="flex items-center gap-3">
+                            <span className="text-2xl font-medium tabular-nums">{formatQuantity(total_stock_qty, product.unit)}</span>
+                            <StatusBadge domain="stock" status={stockStatus} />
+                        </CardContent>
+                    </Card>
+                    <Card>
                         <CardHeader>
-                            <CardTitle className="text-xl">Supplier</CardTitle>
+                            <CardTitle>Supplier</CardTitle>
                             <CardDescription>Daftar supplier product {product.name}.</CardDescription>
                         </CardHeader>
                         <CardContent>
@@ -149,30 +94,25 @@ export default function Show({ product, suppliers, total_stock_qty }: { product:
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
-                                            <TableHead className="font-semibold">Supplier Name</TableHead>
-                                            <TableHead>Price</TableHead>
-                                            <TableHead className="text-right">Action</TableHead>
+                                            <TableHead>Supplier Name</TableHead>
+                                            <TableHead className="text-right">Price</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {suppliers.length > 0 ? (
-                                            suppliers.map((supplier: any) => (
-                                                <TableRow key={supplier.id}>
-                                                    <TableCell className="text-md font-medium">{supplier.partner?.name}</TableCell>
-                                                    <TableCell>{supplier.pivot.price ?? '-'}</TableCell>
-                                                    <TableCell className="text-right">
-                                                        <Button variant={'ghost'} size={'sm'} className="hover:cursor-pointer" asChild>
-                                                            <Link href={route('supplier.show', supplier.id)}>
-                                                                View
-                                                                <ExternalLink className="h-3 w-3" />
-                                                            </Link>
-                                                        </Button>
+                                            suppliers.map((supplier) => (
+                                                <TableRow key={supplier.id} className="hover:bg-muted/50">
+                                                    <TableCell>
+                                                        <Link href={route('supplier.show', supplier.id)} className="font-medium hover:underline">
+                                                            {supplier.partner?.name}
+                                                        </Link>
                                                     </TableCell>
+                                                    <TableCell className="text-right tabular-nums">{formatCurrency(supplier.pivot?.price)}</TableCell>
                                                 </TableRow>
                                             ))
                                         ) : (
                                             <TableRow>
-                                                <TableCell colSpan={3} className="h-24 text-center">
+                                                <TableCell colSpan={2} className="text-muted-foreground h-24 text-center">
                                                     Belum ada supplier yang terkait dengan produk ini.
                                                 </TableCell>
                                             </TableRow>

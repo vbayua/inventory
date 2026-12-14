@@ -1,3 +1,5 @@
+import { StatusBadge } from '@/components/status-badge';
+import { formatDateTime, formatQuantity } from '@/lib/format';
 import { Stock } from '@/types/resources';
 import { Link } from '@inertiajs/react';
 import { ColumnDef } from '@tanstack/react-table';
@@ -8,29 +10,6 @@ import { ActionDropdown } from './action-dropdown';
  * Keeps clicks and key presses on links inside a row from also triggering the row's own navigation.
  */
 const stopRowEvent = (event: React.SyntheticEvent) => event.stopPropagation();
-
-const statusConfig = {
-    available: {
-        label: 'Available',
-        color: 'bg-green-100 text-green-800',
-        variant: 'default' as const,
-    },
-    low_stock: {
-        label: 'Low Stock',
-        color: 'bg-yellow-100 text-yellow-800',
-        variant: 'secondary' as const,
-    },
-    out_of_stock: {
-        label: 'Out of Stock',
-        color: 'bg-red-100 text-red-800',
-        variant: 'destructive' as const,
-    },
-    reserved: {
-        label: 'Reserved',
-        color: 'bg-blue-100 text-blue-800',
-        variant: 'outline' as const,
-    },
-};
 
 export const columns: ColumnDef<Stock>[] = [
     {
@@ -99,12 +78,7 @@ export const columns: ColumnDef<Stock>[] = [
     {
         accessorKey: 'Quantity',
         header: 'Qty',
-        cell: ({ row }) => {
-            const quantity = row.original.quantity;
-            const unit = row.original.unit ?? '';
-            if (unit === 'pcs') return quantity !== undefined ? `${Number(quantity)} ${unit}` : '-';
-            return quantity !== undefined ? `${quantity} ${unit}` : '-';
-        },
+        cell: ({ row }) => <span className="tabular-nums">{formatQuantity(row.original.quantity, row.original.unit)}</span>,
     },
     {
         id: 'location_name',
@@ -157,9 +131,7 @@ export const columns: ColumnDef<Stock>[] = [
     {
         accessorKey: 'minimum_qty',
         header: 'Min. Qty',
-        cell: ({ row }) => {
-            return row.original.minimum_quantity;
-        },
+        cell: ({ row }) => <span className="tabular-nums">{formatQuantity(row.original.minimum_quantity, row.original.unit)}</span>,
         enableHiding: true,
     },
     {
@@ -167,30 +139,13 @@ export const columns: ColumnDef<Stock>[] = [
         accessorKey: 'status',
         accessorFn: (row) => row.status,
         header: 'Status',
-        cell: ({ row }) => {
-            const status = row.original.status;
-            const config = statusConfig[status as keyof typeof statusConfig] || {
-                label: 'Unknown',
-                color: 'bg-gray-100 text-gray-800',
-                variant: 'default' as const,
-            };
-            return <span className={`inline-flex items-center px-2 py-1 text-xs font-medium ${config.color} rounded`}>{config.label}</span>;
-        },
+        cell: ({ row }) => <StatusBadge domain="stock" status={row.original.status} />,
     },
     {
         id: 'updated_at',
         accessorKey: 'updated_at',
         header: ({ column }) => <DataTableColumnHeader column={column} title="Last Updated" />,
-        cell: ({ row }) => {
-            const date = new Date(row.original.updated_at ?? '');
-            return date.toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-        },
+        cell: ({ row }) => formatDateTime(row.original.updated_at),
         // Enable filtering by a date range passed in the column filter value
         filterFn: (row, id, value) => {
             // value is expected to be a DateRange from react-day-picker: { from?: Date; to?: Date }

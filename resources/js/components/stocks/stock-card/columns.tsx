@@ -4,6 +4,7 @@ import { ArrowDown, ArrowDownUp, Edit2, LogIn, Minus, MoreHorizontal, Plus } fro
 
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { formatDateTime } from '@/lib/format';
 
 type OperationIndex = {
     id: number;
@@ -102,18 +103,7 @@ export const columns: ColumnDef<OperationIndex>[] = [
     {
         accessorKey: 'operation_date',
         header: 'Tanggal Operasi',
-        cell: ({ row }) => {
-            const date = new Date(row.original.operation_date);
-            const localeDateString = date.toLocaleDateString('id-ID', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-            });
-            return <span className="text-muted-foreground text-sm">{localeDateString}</span>;
-        },
+        cell: ({ row }) => <span className="text-muted-foreground text-sm">{formatDateTime(row.original.operation_date)}</span>,
         filterFn: (row, id, value) => {
             // value is expected to be a DateRange from react-day-picker: { from?: Date; to?: Date }
             if (!value || (!value.from && !value.to)) {

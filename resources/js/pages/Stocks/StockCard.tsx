@@ -1,8 +1,10 @@
 import ContainerLayout from '@/components/container-layout';
+import { DetailField, DetailList } from '@/components/detail-field';
+import PageHeader from '@/components/page-header';
 import { columns } from '@/components/stocks/stock-card/columns';
 import { DataTable } from '@/components/stocks/stock-card/data-table';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -13,6 +15,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import AppLayout from '@/layouts/app-layout';
+import { formatQuantity } from '@/lib/format';
+import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 import { Download, ExternalLink } from 'lucide-react';
 
@@ -29,18 +33,20 @@ export default function StockCard({
     total_stock_quantity_across_locations: number;
     opening_balance: number;
 }) {
-    const totalStockQuantity = stock.unit === 'pcs' ? Number(total_stock_quantity_across_locations) : total_stock_quantity_across_locations;
-    // console.log({ stock, operations, total_stock_quantity_across_locations });
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: 'Stocks', href: route('stocks.index') },
+        { title: [stock.product?.name, stock.batch?.batch_number].filter(Boolean).join(' - ') || 'Stock', href: route('stocks.show', stock.id) },
+        { title: 'Stock Card', href: route('stocks.stock-card', stock.id) },
+    ];
+
     return (
-        <AppLayout>
+        <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Stock Card" />
             <ContainerLayout>
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h1 className="mb-4 text-2xl font-bold">Stock Card | {stock.batch?.batch_number}</h1>
-                        <p className="text-muted-foreground mb-6 text-sm">Detailed information about the stock item.</p>
-                    </div>
-                    <div>
+                <PageHeader
+                    title={`Stock Card${stock.batch?.batch_number ? ` | ${stock.batch.batch_number}` : ''}`}
+                    description={stock.product?.name}
+                    actions={
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button variant="secondary" size="sm">
@@ -78,63 +84,37 @@ export default function StockCard({
                                 </DropdownMenuGroup>
                             </DropdownMenuContent>
                         </DropdownMenu>
-                    </div>
-                    {/* Stock details and operations would be rendered here */}
-                </div>
+                    }
+                />
 
-                <div className="mb-6 grid gap-1 md:grid-cols-2">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-muted-foreground text-sm">Nama Product</CardTitle>
-                        </CardHeader>
-                        <CardContent className="text-lg font-bold">
-                            {stock.product?.name}
-                            <Button variant="link" asChild>
-                                <Link href={route('products.show', { id: stock.product_id })} className="flex items-center gap-2">
-                                    <ExternalLink className="ml-2 inline-block h-4 w-4" />
+                <Card className="mb-6">
+                    <CardContent>
+                        <DetailList className="lg:grid-cols-3">
+                            <DetailField label="Nama Product">
+                                <Link href={route('products.show', { id: stock.product_id })} className="inline-flex items-center gap-1 hover:underline">
+                                    {stock.product?.name}
+                                    <ExternalLink className="h-3.5 w-3.5" />
                                 </Link>
-                            </Button>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-muted-foreground text-sm">No. Batch</CardTitle>
-                        </CardHeader>
-                        <CardContent className="text-lg font-bold">{stock.batch?.batch_number}</CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-muted-foreground text-sm">Jumlah Lokasi</CardTitle>
-                        </CardHeader>
-                        <CardContent className="text-lg font-bold">{total_locations} Locations</CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-muted-foreground text-sm">Supplier</CardTitle>
-                        </CardHeader>
-                        <CardContent className="text-lg font-bold">
-                            {stock.batch?.supplier?.partner?.name}
-                            <Button variant="link" asChild>
-                                <Link href={route('supplier.show', { id: stock.batch?.supplier_id })} className="flex items-center gap-2">
-                                    <ExternalLink className="ml-2 inline-block h-4 w-4" />
-                                </Link>
-                            </Button>
-                        </CardContent>
-                    </Card>
-                    <Card className="md:col-span-2">
-                        <CardHeader></CardHeader>
-                        <CardContent className="grid gap-4 md:grid-cols-2">
-                            <div className="">
-                                <h2 className="text-muted-foreground">Qty Awal</h2>
-                                <p className="text-primary text-2xl font-medium">{`${opening_balance} ${stock.unit}`}</p>
-                            </div>
-                            <div className="">
-                                <h2 className="text-muted-foreground">Total Qty</h2>
-                                <p className="text-primary text-2xl font-medium">{`${totalStockQuantity} ${stock.unit}`}</p>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
+                            </DetailField>
+                            <DetailField label="No. Batch">{stock.batch?.batch_number}</DetailField>
+                            <DetailField label="Supplier">
+                                {stock.batch?.supplier_id && (
+                                    <Link href={route('supplier.show', { id: stock.batch.supplier_id })} className="inline-flex items-center gap-1 hover:underline">
+                                        {stock.batch?.supplier?.partner?.name}
+                                        <ExternalLink className="h-3.5 w-3.5" />
+                                    </Link>
+                                )}
+                            </DetailField>
+                            <DetailField label="Jumlah Lokasi">{total_locations} Locations</DetailField>
+                            <DetailField label="Qty Awal">
+                                <span className="text-lg tabular-nums">{formatQuantity(opening_balance, stock.unit)}</span>
+                            </DetailField>
+                            <DetailField label="Total Qty">
+                                <span className="text-lg tabular-nums">{formatQuantity(total_stock_quantity_across_locations, stock.unit)}</span>
+                            </DetailField>
+                        </DetailList>
+                    </CardContent>
+                </Card>
                 <div>
                     {/*<h2 className="mb-4 text-xl font-semibold">Operations</h2>*/}
                     <DataTable columns={columns} data={operations} clientSide={true} />

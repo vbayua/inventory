@@ -1,5 +1,6 @@
 import ContainerFormLayout from '@/components/container-form-layout';
 import InputError from '@/components/input-error';
+import PageHeader from '@/components/page-header';
 import SelectCommand from '@/components/products/select-command';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -12,8 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { FormEventHandler, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -178,17 +178,7 @@ export default function Create({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Register New Product" />
             <ContainerFormLayout>
-                <div className="mb-4">
-                    <Button variant={'link'} asChild>
-                        <Link href={route('products.index')}>
-                            <ArrowLeft className="mr-2 h-4 w-4" />
-                            Kembali Ke Daftar Produk
-                        </Link>
-                    </Button>
-                </div>
-                <div className="mb-6 flex items-center justify-between">
-                    <h1 className="text-2xl font-bold">Register New Product</h1>
-                </div>
+                <PageHeader title="Register New Product" />
 
                 <form onSubmit={createProductHandler} className="space-y-6">
                     <div className="grid gap-2">

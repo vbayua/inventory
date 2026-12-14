@@ -100,10 +100,10 @@ export function DataTable<TData, TValue>({ columns, data, links, clientSide = fa
                                 <TableRow
                                     key={row.id}
                                     data-state={row.getIsSelected() && 'selected'}
-                                    className={onRowClick ? 'cursor-pointer' : undefined}
+                                    className={onRowClick ? 'hover:bg-muted/50 cursor-pointer' : undefined}
                                     tabIndex={onRowClick ? 0 : undefined}
                                     onClick={onRowClick ? () => onRowClick(row.original) : undefined}
-                                    onKeyDown={onRowClick ? (e) => e.key === 'enter' && onRowClick(row.original) : undefined}
+                                    onKeyDown={onRowClick ? (e) => e.key === 'Enter' && onRowClick(row.original) : undefined}
                                 >
                                     {row.getVisibleCells().map((cell) => (
                                         <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>

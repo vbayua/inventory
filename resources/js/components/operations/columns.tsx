@@ -6,6 +6,7 @@ import { DataTableColumnHeader } from '../data-table-column-header';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import operationConfig from './config';
+import { formatDateTime } from '@/lib/format';
 
 export const columns: ColumnDef<Operation>[] = [
     {
@@ -13,18 +14,7 @@ export const columns: ColumnDef<Operation>[] = [
         header: ({ column }) => {
             return <DataTableColumnHeader column={column} title="Tanggal Operasi" />;
         },
-        cell: ({ row }) => {
-            const date = new Date(row.original.operation_date);
-            const localeDateString = date.toLocaleDateString('id-ID', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-            });
-            return <span className="text-muted-foreground text-sm">{localeDateString}</span>;
-        },
+        cell: ({ row }) => <span className="text-muted-foreground text-sm">{formatDateTime(row.original.operation_date)}</span>,
         filterFn: (row, id, value) => {
             // value is expected to be a DateRange from react-day-picker: { from?: Date; to?: Date }
             if (!value || (!value.from && !value.to)) {

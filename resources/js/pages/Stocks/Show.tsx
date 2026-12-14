@@ -1,5 +1,7 @@
 import ContainerLayout from '@/components/container-layout';
 import AdjustOperation from '@/components/operations/adjust-operation';
+import PageHeader from '@/components/page-header';
+import { StatusBadge } from '@/components/status-badge';
 import { columns } from '@/components/stocks/details/columns';
 import { DataTable } from '@/components/stocks/details/data-table';
 import StockDetailCard from '@/components/stocks/StockDetailCard';
@@ -21,10 +23,11 @@ import { Item, ItemContent } from '@/components/ui/item';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
+import { formatDateTime, formatQuantity } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 import { Operation, Stock } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowDown, ArrowDownUp, ArrowLeft, ArrowUp, Download, Edit2, LogIn } from 'lucide-react';
+import { ArrowDown, ArrowDownUp, ArrowUp, Download, Edit2, LogIn } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -47,7 +50,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
             href: '/stocks',
         },
         {
-            title: `${stock?.batch?.batch_number} - ${stock?.product?.name}`,
+            title: [stock?.product?.name, stock?.batch?.batch_number].filter(Boolean).join(' - ') || 'Stock',
             href: `/stocks/${stock?.id}`,
         },
     ];
@@ -168,117 +171,113 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
     const recentOperations = (operations ?? []).slice(0, 5);
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={`${stock?.batch?.batch_number} Stock`} />
+            <Head title={`${stock?.product?.name ?? 'Stock'}${stock?.batch?.batch_number ? ` - ${stock.batch.batch_number}` : ''}`} />
             <ContainerLayout>
-                <div className="mb-6 flex items-center justify-between">
-                    <div>
-                        <Button variant="link" className="text-muted-foreground hover:text-foreground" asChild>
-                            <Link href={route('stocks.index')}>
-                                <ArrowLeft className="mr-2 h-4 w-4" />
-                                Kembali ke Daftar Stok
-                            </Link>
-                        </Button>
-                        {/*<div className="space-y-1.5">
-                            <h1 className="mt-4 text-2xl font-bold">{stock?.product?.name}</h1>
-                            <Separator orientation="vertical" />
-                            <h2 className="text-xl font-normal">{stock?.batch?.batch_number}</h2>
-                            <p className="text-muted-foreground mt-2">View stock detail and operation history</p>
-                        </div>*/}
-                    </div>
-
-                    <div>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="secondary" size="sm">
-                                    <Download className="mr-2 h-4 w-4" />
-                                    Export
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Export Options</DropdownMenuLabel>
-                                <DropdownMenuGroup>
-                                    <DropdownMenuItem asChild>
-                                        <a href={route('stocks.export-pdf', { stock: stock.id, range: 'all' })}>All</a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <a href={route('stocks.export-pdf', { stock: stock.id, range: '90d' })}>90 Days</a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <a href={route('stocks.export-pdf', { stock: stock.id, range: '180d' })}>180 Days</a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <a href={route('stocks.export-pdf', { stock: stock.id, range: '1y' })}>1 Year</a>
-                                    </DropdownMenuItem>
-                                </DropdownMenuGroup>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                        <DropdownMenu modal={false}>
-                            <DropdownMenuTrigger asChild className="px-4 py-2 hover:cursor-pointer">
-                                <Button variant="outline" size={'lg'} className="tab-index-0">
-                                    Actions
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="space-y-2 p-2">
-                                <DropdownMenuLabel>Action</DropdownMenuLabel>
-                                <DropdownMenuGroup>
-                                    <DropdownMenuItem onSelect={() => setShowEditDialog(true)}>Edit Minimum Qty</DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={() => setShowAdjustDialog(true)}>Adjust Stock</DropdownMenuItem>
-                                </DropdownMenuGroup>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuLabel>Operasi Stok</DropdownMenuLabel>
-                                <DropdownMenuGroup>
-                                    <DropdownMenuItem onClick={handleCreateOperation(stock.id, 'inbound')}>Stock In</DropdownMenuItem>
-                                    <DropdownMenuItem onClick={handleCreateOperation(stock.id, 'outbound')}>Stock Out</DropdownMenuItem>
-                                    <DropdownMenuItem onClick={handleCreateOperation(stock.id, 'transfer')}>Transfer Stock</DropdownMenuItem>
-                                </DropdownMenuGroup>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuLabel>Kartu Stock</DropdownMenuLabel>
-                                <DropdownMenuGroup>
-                                    <DropdownMenuItem asChild>
-                                        <Link href={route('stocks.stock-card', { stock: stock.id })}> View Stock Card </Link>
-                                    </DropdownMenuItem>
-                                </DropdownMenuGroup>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
-                    <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-                        <DialogContent>
-                            <DialogHeader>
-                                <DialogTitle>Edit Stock</DialogTitle>
-                                <DialogDescription>Edit stock details here.</DialogDescription>
-                            </DialogHeader>
-                            <FieldGroup>
-                                <Field>
-                                    <FieldLabel>Minimum Quantity</FieldLabel>
-                                    <Input
-                                        name="minimum_quantity"
-                                        type="number"
-                                        className="w-full rounded-md border px-3 py-2"
-                                        defaultValue={stock?.batch?.minimum_quantity}
-                                        onChange={(e) => setMinimumQuantity(e.target.valueAsNumber)}
-                                        min={0}
-                                        step={0.1}
-                                    />
-                                </Field>
-                            </FieldGroup>
-                            <DialogFooter>
-                                <DialogClose asChild>
-                                    <Button variant="secondary">Cancel</Button>
-                                </DialogClose>
-                                <Button onClick={handleMinimumQuantityUpdate}>Save Changes</Button>
-                            </DialogFooter>
-                        </DialogContent>
-                    </Dialog>
-                    <Dialog open={showAdjustDialog} onOpenChange={setShowAdjustDialog}>
-                        <DialogContent>
-                            <DialogHeader>
-                                <DialogTitle>Adjust Stock</DialogTitle>
-                                <DialogDescription>Adjust stock quantity here.</DialogDescription>
-                            </DialogHeader>
-                            <AdjustOperation stock={stock} isDialogOpen={showAdjustDialog} setDialogOpen={setShowAdjustDialog} />
-                        </DialogContent>
-                    </Dialog>
-                </div>
+                <PageHeader
+                    title={stock?.product?.name ?? 'Stock'}
+                    badge={<StatusBadge domain="stock" status={stockStatus} />}
+                    description={[
+                        stock?.batch?.batch_number && `Batch ${stock.batch.batch_number}`,
+                        stock?.location?.warehouse?.name,
+                        stock?.location?.name,
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    actions={
+                        <>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="secondary" size="sm">
+                                        <Download className="mr-2 h-4 w-4" />
+                                        Export
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuLabel>Export Options</DropdownMenuLabel>
+                                    <DropdownMenuGroup>
+                                        <DropdownMenuItem asChild>
+                                            <a href={route('stocks.export-pdf', { stock: stock.id, range: 'all' })}>All</a>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem asChild>
+                                            <a href={route('stocks.export-pdf', { stock: stock.id, range: '90d' })}>90 Days</a>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem asChild>
+                                            <a href={route('stocks.export-pdf', { stock: stock.id, range: '180d' })}>180 Days</a>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem asChild>
+                                            <a href={route('stocks.export-pdf', { stock: stock.id, range: '1y' })}>1 Year</a>
+                                        </DropdownMenuItem>
+                                    </DropdownMenuGroup>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                            <DropdownMenu modal={false}>
+                                <DropdownMenuTrigger asChild className="px-4 py-2 hover:cursor-pointer">
+                                    <Button variant="outline" size={'lg'} className="tab-index-0">
+                                        Actions
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="space-y-2 p-2">
+                                    <DropdownMenuLabel>Action</DropdownMenuLabel>
+                                    <DropdownMenuGroup>
+                                        <DropdownMenuItem onSelect={() => setShowEditDialog(true)}>Edit Minimum Qty</DropdownMenuItem>
+                                        <DropdownMenuItem onSelect={() => setShowAdjustDialog(true)}>Adjust Stock</DropdownMenuItem>
+                                    </DropdownMenuGroup>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuLabel>Operasi Stok</DropdownMenuLabel>
+                                    <DropdownMenuGroup>
+                                        <DropdownMenuItem onClick={handleCreateOperation(stock.id, 'inbound')}>Stock In</DropdownMenuItem>
+                                        <DropdownMenuItem onClick={handleCreateOperation(stock.id, 'outbound')}>Stock Out</DropdownMenuItem>
+                                        <DropdownMenuItem onClick={handleCreateOperation(stock.id, 'transfer')}>Transfer Stock</DropdownMenuItem>
+                                    </DropdownMenuGroup>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuLabel>Kartu Stock</DropdownMenuLabel>
+                                    <DropdownMenuGroup>
+                                        <DropdownMenuItem asChild>
+                                            <Link href={route('stocks.stock-card', { stock: stock.id })}> View Stock Card </Link>
+                                        </DropdownMenuItem>
+                                    </DropdownMenuGroup>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </>
+                    }
+                />
+                <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Edit Stock</DialogTitle>
+                            <DialogDescription>Edit stock details here.</DialogDescription>
+                        </DialogHeader>
+                        <FieldGroup>
+                            <Field>
+                                <FieldLabel>Minimum Quantity</FieldLabel>
+                                <Input
+                                    name="minimum_quantity"
+                                    type="number"
+                                    className="w-full rounded-md border px-3 py-2"
+                                    defaultValue={stock?.batch?.minimum_quantity}
+                                    onChange={(e) => setMinimumQuantity(e.target.valueAsNumber)}
+                                    min={0}
+                                    step={0.1}
+                                />
+                            </Field>
+                        </FieldGroup>
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button variant="secondary">Cancel</Button>
+                            </DialogClose>
+                            <Button onClick={handleMinimumQuantityUpdate}>Save Changes</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+                <Dialog open={showAdjustDialog} onOpenChange={setShowAdjustDialog}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Adjust Stock</DialogTitle>
+                            <DialogDescription>Adjust stock quantity here.</DialogDescription>
+                        </DialogHeader>
+                        <AdjustOperation stock={stock} isDialogOpen={showAdjustDialog} setDialogOpen={setShowAdjustDialog} />
+                    </DialogContent>
+                </Dialog>
 
                 <div className="space-y-6">
                     <StockDetailCard
@@ -351,8 +350,9 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                                                                 </div>
                                                                 <div className="flex-1 px-4">
                                                                     <div>
-                                                                        <span className="text-accent-foreground text-lg">{Number(operation.quantity)} </span>
-                                                                        <span className="text-accent-foreground text-lg">{operation.unit}</span>
+                                                                        <span className="text-accent-foreground text-lg tabular-nums">
+                                                                            {formatQuantity(operation.quantity, operation.unit)}
+                                                                        </span>
                                                                     </div>
                                                                     <span className="text-muted-foreground text-sm">
                                                                         Lokasi: {operation.location.name}
@@ -379,15 +379,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                                         <div className="space-y-4">
                                             <div>
                                                 <p className="text-muted-foreground text-sm">Created At</p>
-                                                <p className="font-medium">
-                                                    {new Date(stock.created_at ?? '').toLocaleDateString(undefined, {
-                                                        year: 'numeric',
-                                                        month: 'long',
-                                                        day: 'numeric',
-                                                        hour: '2-digit',
-                                                        minute: '2-digit',
-                                                    })}
-                                                </p>
+                                                <p className="font-medium">{formatDateTime(stock.created_at)}</p>
                                             </div>
                                             <div>
                                                 <p className="text-muted-foreground text-sm">Created By</p>
@@ -396,15 +388,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                                             <Separator />
                                             <div>
                                                 <p className="text-muted-foreground text-sm">Last Updated At</p>
-                                                <p className="font-medium">
-                                                    {new Date(stock.updated_at ?? '').toLocaleDateString(undefined, {
-                                                        year: 'numeric',
-                                                        month: 'long',
-                                                        day: 'numeric',
-                                                        hour: '2-digit',
-                                                        minute: '2-digit',
-                                                    })}
-                                                </p>
+                                                <p className="font-medium">{formatDateTime(stock.updated_at)}</p>
                                             </div>
                                             <div>
                                                 <p className="text-muted-foreground text-sm">Last Updated By</p>
@@ -420,11 +404,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                             </div>
                         </TabsContent>
                         <TabsContent value="log_history">
-                            {operations === undefined ? (
-                                <OperationsSkeleton />
-                            ) : (
-                                <DataTable columns={columns} data={operations} clientSide={true} />
-                            )}
+                            {operations === undefined ? <OperationsSkeleton /> : <DataTable columns={columns} data={operations} clientSide={true} />}
                         </TabsContent>
                     </Tabs>
                     {/*{operations.length > 0 ? ()}*/}

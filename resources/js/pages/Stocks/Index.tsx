@@ -1,5 +1,5 @@
 import ContainerLayout from '@/components/container-layout';
-import { DataTableViewOptions } from '@/components/data-table-view-options';
+import PageHeader from '@/components/page-header';
 import { columns } from '@/components/stocks/columns';
 import { DataTable } from '@/components/stocks/data-table';
 import StockStatus, { StockStatusSkeleton } from '@/components/stocks/stock-status';
@@ -10,7 +10,6 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Stock } from '@/types/resources';
 import { Deferred, Head, router } from '@inertiajs/react';
-import { useReactTable } from '@tanstack/react-table';
 import { Database, ListChecksIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -45,6 +44,7 @@ export default function Index(
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="List Stock" />
             <ContainerLayout>
+                <PageHeader title="Stocks" description="Stock on hand per batch and location." />
                 <div className="space-y-6">
                     <div className="flex justify-between">
                         <ButtonGroup>

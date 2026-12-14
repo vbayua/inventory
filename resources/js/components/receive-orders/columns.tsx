@@ -1,6 +1,7 @@
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { ReceiveOrder } from '@/types/resources';
 import { ColumnDef } from '@tanstack/react-table';
+import { formatDate } from '@/lib/format';
 
 export const columns: ColumnDef<ReceiveOrder>[] = [
     {
@@ -38,14 +39,7 @@ export const columns: ColumnDef<ReceiveOrder>[] = [
         header: ({ column }) => {
             return <DataTableColumnHeader column={column} title="Received Date" />;
         },
-        cell: ({ cell }) => {
-            const date = new Date(cell.getValue() as string);
-            return date.toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-            });
-        },
+        cell: ({ cell }) => formatDate(cell.getValue() as string),
         filterFn: (row, id, value) => {
             if (!value || (!value.from && !value.to)) return true;
 
