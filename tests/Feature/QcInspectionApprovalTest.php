@@ -97,3 +97,19 @@ it('does not preview a batch number once the inspection is approved', function (
         ->get(route('qc.inspections.show', $this->inspection))
         ->assertInertia(fn (Assert $page) => $page->where('suggestedBatchNumber', null));
 });
+
+it('shares how many inspections need action', function () {
+    $approved = QcInspection::create([...$this->inspection->only(['receive_order_id', 'receive_order_item_id']), 'status' => 'pass']);
+    QcApproval::create(['qc_inspection_id' => $approved->id, 'status' => 'approved']);
+    QcInspection::create([...$this->inspection->only(['receive_order_id', 'receive_order_item_id']), 'status' => 'reject']);
+
+    $this->actingAs($this->inspector)
+        ->get(route('qc.inspections.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('qcNeedsActionCount', 1));
+});
+
+it('does not share the QC count with users who cannot see inspections', function () {
+    asNoRole()
+        ->get(route('dashboard'))
+        ->assertInertia(fn (Assert $page) => $page->where('qcNeedsActionCount', null));
+});

@@ -6,6 +6,7 @@ import { columns } from '@/components/stocks/details/columns';
 import { DataTable } from '@/components/stocks/details/data-table';
 import StockDetailCard from '@/components/stocks/StockDetailCard';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -27,11 +28,24 @@ import { formatDateTime, formatQuantity } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 import { Operation, Stock } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowDown, ArrowDownUp, ArrowUp, Download, Edit2, LogIn } from 'lucide-react';
+import { ArrowDown, ArrowDownUp, ArrowUp, BookOpen, Download, Edit2, LogIn, MoreHorizontal, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
-type OperationType = 'outbound' | 'inbound' | 'adjustment' | 'transfer' | 'return';
+/** Operations offered as one-click buttons; each opens the operation form for this stock line. */
+const quickOperations = [
+    { type: 'inbound', label: 'Stock In', icon: ArrowDown },
+    { type: 'outbound', label: 'Stock Out', icon: ArrowUp },
+    { type: 'transfer', label: 'Transfer', icon: ArrowDownUp },
+    { type: 'return', label: 'Return', icon: Undo2 },
+] as const;
+
+const exportRanges = [
+    { value: 'all', label: 'All' },
+    { value: '90d', label: '90 Days' },
+    { value: '180d', label: '180 Days' },
+    { value: '1y', label: '1 Year' },
+] as const;
 
 function OperationsSkeleton() {
     return (
@@ -152,22 +166,6 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
         return `${diffDays}d ago`;
     };
 
-    const handleCreateOperation = (id: number, operation_type: OperationType) => {
-        return function () {
-            router.get(
-                route('operations.create'),
-                {
-                    stock_id: id,
-                    operation_type: operation_type,
-                },
-                {
-                    preserveState: true,
-                    preserveScroll: true,
-                },
-            );
-        };
-    };
-
     const recentOperations = (operations ?? []).slice(0, 5);
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -185,56 +183,44 @@ export default function Show({ stock, operations }: { stock: Stock; operations?:
                         .join(' · ')}
                     actions={
                         <>
-                            <DropdownMenu>
+                            <ButtonGroup aria-label="Stock operations">
+                                {quickOperations.map((operation) => (
+                                    <Button key={operation.type} variant="outline" size="sm" asChild>
+                                        <Link href={route('operations.create', { stock_id: stock.id, operation_type: operation.type })}>
+                                            <operation.icon />
+                                            {operation.label}
+                                        </Link>
+                                    </Button>
+                                ))}
+                            </ButtonGroup>
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={route('stocks.stock-card', { stock: stock.id })}>
+                                    <BookOpen />
+                                    Stock Card
+                                </Link>
+                            </Button>
+                            <DropdownMenu modal={false}>
                                 <DropdownMenuTrigger asChild>
-                                    <Button variant="secondary" size="sm">
-                                        <Download className="mr-2 h-4 w-4" />
-                                        Export
+                                    <Button variant="outline" size="sm" aria-label="More actions">
+                                        <MoreHorizontal />
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                    <DropdownMenuLabel>Export Options</DropdownMenuLabel>
-                                    <DropdownMenuGroup>
-                                        <DropdownMenuItem asChild>
-                                            <a href={route('stocks.export-pdf', { stock: stock.id, range: 'all' })}>All</a>
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem asChild>
-                                            <a href={route('stocks.export-pdf', { stock: stock.id, range: '90d' })}>90 Days</a>
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem asChild>
-                                            <a href={route('stocks.export-pdf', { stock: stock.id, range: '180d' })}>180 Days</a>
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem asChild>
-                                            <a href={route('stocks.export-pdf', { stock: stock.id, range: '1y' })}>1 Year</a>
-                                        </DropdownMenuItem>
-                                    </DropdownMenuGroup>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                            <DropdownMenu modal={false}>
-                                <DropdownMenuTrigger asChild className="px-4 py-2 hover:cursor-pointer">
-                                    <Button variant="outline" size={'lg'} className="tab-index-0">
-                                        Actions
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="space-y-2 p-2">
-                                    <DropdownMenuLabel>Action</DropdownMenuLabel>
                                     <DropdownMenuGroup>
                                         <DropdownMenuItem onSelect={() => setShowEditDialog(true)}>Edit Minimum Qty</DropdownMenuItem>
                                         <DropdownMenuItem onSelect={() => setShowAdjustDialog(true)}>Adjust Stock</DropdownMenuItem>
                                     </DropdownMenuGroup>
                                     <DropdownMenuSeparator />
-                                    <DropdownMenuLabel>Operasi Stok</DropdownMenuLabel>
+                                    <DropdownMenuLabel className="flex items-center gap-2">
+                                        <Download className="h-4 w-4" />
+                                        Export PDF
+                                    </DropdownMenuLabel>
                                     <DropdownMenuGroup>
-                                        <DropdownMenuItem onClick={handleCreateOperation(stock.id, 'inbound')}>Stock In</DropdownMenuItem>
-                                        <DropdownMenuItem onClick={handleCreateOperation(stock.id, 'outbound')}>Stock Out</DropdownMenuItem>
-                                        <DropdownMenuItem onClick={handleCreateOperation(stock.id, 'transfer')}>Transfer Stock</DropdownMenuItem>
-                                    </DropdownMenuGroup>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuLabel>Kartu Stock</DropdownMenuLabel>
-                                    <DropdownMenuGroup>
-                                        <DropdownMenuItem asChild>
-                                            <Link href={route('stocks.stock-card', { stock: stock.id })}> View Stock Card </Link>
-                                        </DropdownMenuItem>
+                                        {exportRanges.map((range) => (
+                                            <DropdownMenuItem key={range.value} asChild>
+                                                <a href={route('stocks.export-pdf', { stock: stock.id, range: range.value })}>{range.label}</a>
+                                            </DropdownMenuItem>
+                                        ))}
                                     </DropdownMenuGroup>
                                 </DropdownMenuContent>
                             </DropdownMenu>

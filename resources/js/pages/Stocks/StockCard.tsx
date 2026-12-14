@@ -1,9 +1,11 @@
 import ContainerLayout from '@/components/container-layout';
 import { DetailField, DetailList } from '@/components/detail-field';
 import PageHeader from '@/components/page-header';
+import ExpiryBadge from '@/components/stocks/expiry-badge';
 import { columns } from '@/components/stocks/stock-card/columns';
 import { DataTable } from '@/components/stocks/stock-card/data-table';
 import { Button } from '@/components/ui/button';
+import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent } from '@/components/ui/card';
 import {
     DropdownMenu,
@@ -11,33 +13,81 @@ import {
     DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import AppLayout from '@/layouts/app-layout';
-import { formatQuantity } from '@/lib/format';
+import { formatDate, formatQuantity } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link } from '@inertiajs/react';
-import { Download, ExternalLink } from 'lucide-react';
+import { Operation, Stock } from '@/types/resources';
+import { Head, Link, router } from '@inertiajs/react';
+import { format } from 'date-fns';
+import { CalendarIcon, Download, ExternalLink } from 'lucide-react';
+import { useState } from 'react';
+import { DateRange } from 'react-day-picker';
+
+type StockCardFilters = {
+    scope: 'all' | 'location';
+    from: string | null;
+    to: string | null;
+};
+
+type StockCardSummary = {
+    opening_balance: number;
+    total_in: number;
+    total_out: number;
+    closing_balance: number;
+};
 
 export default function StockCard({
     stock,
     operations,
     total_locations,
-    total_stock_quantity_across_locations,
-    opening_balance,
+    summary,
+    filters,
 }: {
-    stock: any;
-    operations: any[];
+    stock: Stock;
+    operations: Operation[];
     total_locations: number;
-    total_stock_quantity_across_locations: number;
-    opening_balance: number;
+    summary: StockCardSummary;
+    filters: StockCardFilters;
 }) {
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Stocks', href: route('stocks.index') },
         { title: [stock.product?.name, stock.batch?.batch_number].filter(Boolean).join(' - ') || 'Stock', href: route('stocks.show', stock.id) },
         { title: 'Stock Card', href: route('stocks.stock-card', stock.id) },
     ];
+
+    const [rangeOpen, setRangeOpen] = useState(false);
+    const [range, setRange] = useState<DateRange | undefined>({
+        from: filters.from ? new Date(`${filters.from}T00:00:00`) : undefined,
+        to: filters.to ? new Date(`${filters.to}T00:00:00`) : undefined,
+    });
+
+    const applyFilters = (changes: Partial<StockCardFilters>) => {
+        const next = { ...filters, ...changes };
+        router.get(
+            route('stocks.stock-card', stock.id),
+            {
+                scope: next.scope === 'all' ? undefined : next.scope,
+                from: next.from ?? undefined,
+                to: next.to ?? undefined,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
+    const exportQuery = {
+        stock: stock.id,
+        scope: filters.scope === 'all' ? undefined : filters.scope,
+        from: filters.from ?? undefined,
+        to: filters.to ?? undefined,
+    };
+
+    const periodLabel =
+        filters.from || filters.to ? `${formatDate(filters.from) ?? ''} – ${filters.to ? formatDate(filters.to) : 'today'}` : 'All time';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -55,31 +105,13 @@ export default function StockCard({
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                                <DropdownMenuLabel>Export Options</DropdownMenuLabel>
+                                <DropdownMenuLabel>{periodLabel}</DropdownMenuLabel>
                                 <DropdownMenuGroup>
                                     <DropdownMenuItem asChild>
-                                        <a href={route('stocks.stock-card.export-pdf', { stock: stock.id, range: 'all' })}>All</a>
+                                        <a href={route('stocks.stock-card.export-pdf', exportQuery)}>PDF (this view)</a>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem asChild>
-                                        <a href={route('stocks.stock-card.export-pdf', { stock: stock.id, range: 'this_month' })}>Bulan Ini</a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <a href={route('stocks.stock-card.export-pdf', { stock: stock.id, range: 'this_year' })}>Tahun Ini</a>
-                                    </DropdownMenuItem>
-                                </DropdownMenuGroup>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuGroup>
-                                    <DropdownMenuItem asChild>
-                                        <a href={route('stocks.stock-card.export-pdf', { stock: stock.id, range: '30d' })}>30 Days</a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <a href={route('stocks.stock-card.export-pdf', { stock: stock.id, range: '90d' })}>90 Days</a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <a href={route('stocks.stock-card.export-pdf', { stock: stock.id, range: '180d' })}>180 Days</a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <a href={route('stocks.stock-card.export-pdf', { stock: stock.id, range: '1y' })}>1 Year</a>
+                                        <a href={route('stocks.export', stock.id)}>Excel ({stock.location?.name ?? 'this location'})</a>
                                     </DropdownMenuItem>
                                 </DropdownMenuGroup>
                             </DropdownMenuContent>
@@ -88,37 +120,107 @@ export default function StockCard({
                 />
 
                 <Card className="mb-6">
-                    <CardContent>
+                    <CardContent className="space-y-6">
                         <DetailList className="lg:grid-cols-3">
                             <DetailField label="Nama Product">
-                                <Link href={route('products.show', { id: stock.product_id })} className="inline-flex items-center gap-1 hover:underline">
+                                <Link
+                                    href={route('products.show', { id: stock.product_id })}
+                                    className="inline-flex items-center gap-1 hover:underline"
+                                >
                                     {stock.product?.name}
                                     <ExternalLink className="h-3.5 w-3.5" />
                                 </Link>
                             </DetailField>
-                            <DetailField label="No. Batch">{stock.batch?.batch_number}</DetailField>
+                            <DetailField label="No. Batch">
+                                {stock.batch?.batch_number}
+                                {stock.batch && (
+                                    <ExpiryBadge date={stock.batch.expiry_date} className="text-muted-foreground block text-xs font-normal" />
+                                )}
+                            </DetailField>
                             <DetailField label="Supplier">
                                 {stock.batch?.supplier_id && (
-                                    <Link href={route('supplier.show', { id: stock.batch.supplier_id })} className="inline-flex items-center gap-1 hover:underline">
+                                    <Link
+                                        href={route('supplier.show', { id: stock.batch.supplier_id })}
+                                        className="inline-flex items-center gap-1 hover:underline"
+                                    >
                                         {stock.batch?.supplier?.partner?.name}
                                         <ExternalLink className="h-3.5 w-3.5" />
                                     </Link>
                                 )}
                             </DetailField>
-                            <DetailField label="Jumlah Lokasi">{total_locations} Locations</DetailField>
-                            <DetailField label="Qty Awal">
-                                <span className="text-lg tabular-nums">{formatQuantity(opening_balance, stock.unit)}</span>
-                            </DetailField>
-                            <DetailField label="Total Qty">
-                                <span className="text-lg tabular-nums">{formatQuantity(total_stock_quantity_across_locations, stock.unit)}</span>
-                            </DetailField>
                         </DetailList>
+                        <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+                            <ToggleGroup
+                                type="single"
+                                variant="outline"
+                                size="sm"
+                                value={filters.scope}
+                                onValueChange={(value) => value && applyFilters({ scope: value as StockCardFilters['scope'] })}
+                                aria-label="Stock card scope"
+                            >
+                                <ToggleGroupItem value="all" className="px-3">
+                                    All locations ({total_locations})
+                                </ToggleGroupItem>
+                                <ToggleGroupItem value="location" className="px-3">
+                                    {stock.location?.name ?? 'This location'} only
+                                </ToggleGroupItem>
+                            </ToggleGroup>
+                            <Popover open={rangeOpen} onOpenChange={setRangeOpen}>
+                                <PopoverTrigger asChild>
+                                    <Button variant="outline" size="sm" className="font-normal">
+                                        <CalendarIcon />
+                                        {periodLabel}
+                                    </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0" align="start">
+                                    <Calendar mode="range" numberOfMonths={2} selected={range} onSelect={setRange} disabled={{ after: new Date() }} />
+                                    <div className="flex justify-end gap-2 border-t p-3">
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => {
+                                                setRange(undefined);
+                                                setRangeOpen(false);
+                                                applyFilters({ from: null, to: null });
+                                            }}
+                                        >
+                                            All time
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            disabled={!range?.from}
+                                            onClick={() => {
+                                                setRangeOpen(false);
+                                                applyFilters({
+                                                    from: range?.from ? format(range.from, 'yyyy-MM-dd') : null,
+                                                    to: range?.to ? format(range.to, 'yyyy-MM-dd') : null,
+                                                });
+                                            }}
+                                        >
+                                            Apply
+                                        </Button>
+                                    </div>
+                                </PopoverContent>
+                            </Popover>
+                        </div>
+                        <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                            {[
+                                { label: 'Opening balance', value: summary.opening_balance },
+                                { label: 'In', value: summary.total_in, className: 'text-green-700' },
+                                { label: 'Out', value: summary.total_out, className: 'text-red-700' },
+                                { label: 'Closing balance', value: summary.closing_balance },
+                            ].map((item) => (
+                                <div key={item.label} className="bg-muted/40 rounded-md p-3">
+                                    <dt className="text-muted-foreground text-xs">{item.label}</dt>
+                                    <dd className={cn('text-lg font-semibold tabular-nums', item.className)}>
+                                        {formatQuantity(item.value, stock.unit)}
+                                    </dd>
+                                </div>
+                            ))}
+                        </dl>
                     </CardContent>
                 </Card>
-                <div>
-                    {/*<h2 className="mb-4 text-xl font-semibold">Operations</h2>*/}
-                    <DataTable columns={columns} data={operations} clientSide={true} />
-                </div>
+                <DataTable columns={columns} data={operations} clientSide={true} />
             </ContainerLayout>
         </AppLayout>
     );

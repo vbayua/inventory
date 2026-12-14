@@ -1,5 +1,6 @@
 import { Batch, Location, Product, Stock, Unit, Warehouse } from '@/types/resources';
 import { useForm } from '@inertiajs/react';
+import { format } from 'date-fns';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -42,7 +43,7 @@ export default function useOperationForm({
         batch: '',
         quantity: 0,
         location: '',
-        date: '',
+        date: format(new Date(), 'yyyy-MM-dd'),
         unit: '',
         operationType: operationType,
         adjustmentType: adjustmentType ?? '',

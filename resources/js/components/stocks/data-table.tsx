@@ -41,9 +41,10 @@ export function DataTable<TData, TValue>({ columns, data, links, clientSide = fa
     const [searchInput, setSearchInput] = React.useState<boolean>(false);
     const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
     const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({
-        batch_number: false,
+        product_name: false,
         product_type: false,
         warehouse_name: false,
+        supplier_name: false,
         minimum_qty: false,
         updated_at: false,
     });

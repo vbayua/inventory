@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import { AlertTriangle, CheckCircle, Clock, Package } from 'lucide-react';
 
 export function StockStatusSkeleton() {
@@ -20,64 +21,84 @@ export function StockStatusSkeleton() {
     );
 }
 
+export type StockStatusFilter = 'available' | 'low_stock' | 'out_of_stock' | null;
+
+/**
+ * Stock counts. The status cards double as filters: clicking one shows only that status, clicking it again clears it.
+ */
 export default function StockStatus({
     total_items,
     total_locations,
     available_stocks,
     low_stocks,
     out_of_stock,
+    activeStatus = null,
+    onSelectStatus,
 }: {
     total_items: number;
     total_locations: number;
     available_stocks: number;
     low_stocks: number;
     out_of_stock: number;
+    activeStatus?: StockStatusFilter;
+    onSelectStatus?: (status: StockStatusFilter) => void;
 }) {
+    const cards = [
+        {
+            status: null,
+            title: 'Jumlah Item Stok',
+            value: total_items,
+            hint: `Dari ${total_locations} locations`,
+            icon: <Package className="text-muted-foreground h-4 w-4" />,
+        },
+        {
+            status: 'available',
+            title: 'Available Stock',
+            value: available_stocks,
+            hint: 'Items available',
+            icon: <CheckCircle className="h-4 w-4 text-green-600" />,
+        },
+        { status: 'low_stock', title: 'Low Stock', value: low_stocks, hint: 'Need restocking', icon: <Clock className="h-4 w-4 text-yellow-600" /> },
+        {
+            status: 'out_of_stock',
+            title: 'Out of Stock',
+            value: out_of_stock,
+            hint: 'Urgent attention needed',
+            icon: <AlertTriangle className="h-4 w-4 text-red-600" />,
+        },
+    ] as const;
+
     return (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-md font-medium">Jumlah Item Stok</CardTitle>
-                    <Package className="text-muted-foreground h-4 w-4" />
-                </CardHeader>
-                <CardContent>
-                    <div className="text-3xl font-bold">{total_items}</div>
-                    <p className="text-muted-foreground mt-2 text-xs"> Dari {total_locations} locations</p>
-                </CardContent>
-            </Card>
+            {cards.map((card) => {
+                const isActive = activeStatus === card.status;
 
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-md font-medium">Available Stock</CardTitle>
-                    <CheckCircle className="h-4 w-4 text-green-600" />
-                </CardHeader>
-                <CardContent>
-                    <div className="text-3xl font-bold">{available_stocks}</div>
-                    <p className="text-muted-foreground mt-2 text-xs">Items available</p>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-md font-medium">Low Stock</CardTitle>
-                    <Clock className="h-4 w-4 text-yellow-600" />
-                </CardHeader>
-                <CardContent>
-                    <div className="text-3xl font-bold">{low_stocks}</div>
-                    <p className="text-muted-foreground mt-2 text-xs">Need restocking</p>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-md font-medium">Out of Stock</CardTitle>
-                    <AlertTriangle className="h-4 w-4 text-red-600" />
-                </CardHeader>
-                <CardContent>
-                    <div className="text-3xl font-bold">{out_of_stock}</div>
-                    <p className="text-muted-foreground mt-2 text-xs">Urgent attention needed</p>
-                </CardContent>
-            </Card>
+                return (
+                    <button
+                        key={card.title}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => onSelectStatus?.(isActive ? null : card.status)}
+                        className="focus-visible:ring-ring rounded-xl text-left focus-visible:ring-2 focus-visible:outline-none"
+                    >
+                        <Card
+                            className={cn(
+                                'hover:bg-muted/50 h-full transition-colors',
+                                isActive && card.status !== null && 'border-primary bg-primary/5',
+                            )}
+                        >
+                            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                                <CardTitle className="text-md font-medium">{card.title}</CardTitle>
+                                {card.icon}
+                            </CardHeader>
+                            <CardContent>
+                                <div className="text-3xl font-bold">{card.value}</div>
+                                <p className="text-muted-foreground mt-2 text-xs">{card.hint}</p>
+                            </CardContent>
+                        </Card>
+                    </button>
+                );
+            })}
         </div>
     );
 }

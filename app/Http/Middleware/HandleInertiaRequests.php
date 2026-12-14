@@ -2,8 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\QcInspection;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Middleware;
 use Tighten\Ziggy\Ziggy;
 
@@ -42,8 +44,8 @@ class HandleInertiaRequests extends Middleware
         $user = $request->user();
 
         $viewPermissions = $user?->cachedPermissionNames()
-            ->filter(fn ($permission): bool => \Illuminate\Support\Str::endsWith($permission, '.viewAny'))
-            ->mapWithKeys(fn ($permission): array => [\Illuminate\Support\Str::beforeLast($permission, '.') => true])
+            ->filter(fn ($permission): bool => Str::endsWith($permission, '.viewAny'))
+            ->mapWithKeys(fn ($permission): array => [Str::beforeLast($permission, '.') => true])
             ->all() ?? [];
 
         return [
@@ -54,6 +56,9 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
                 'viewPermissions' => $viewPermissions,
             ],
+            'qcNeedsActionCount' => fn (): ?int => ($viewPermissions['qc_inspection'] ?? false)
+                ? QcInspection::needsAction()->count()
+                : null,
             'uri' => $request->route()?->uri,
             'ziggy' => fn (): array => [
                 ...(new Ziggy)->toArray(),

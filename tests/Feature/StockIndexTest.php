@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\Batch;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\Stock;
+use Carbon\Carbon;
 use Database\Seeders\AuthorizationSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -53,5 +55,21 @@ test('loads the stock status counts as deferred props', function () {
             ->where('available_stocks', 2)
             ->where('low_stocks', 1)
             ->where('out_of_stock', 1)
+        ));
+});
+
+test('includes the batch expiry date in the stock list', function () {
+    $batch = Batch::factory()->create(['expiry_date' => '2027-06-30']);
+    Stock::factory()->create([
+        'product_id' => $batch->product_id,
+        'batch_id' => $batch->id,
+        'location_id' => Location::factory()->create()->id,
+        'quantity' => 10,
+        'unit' => 'pcs',
+    ]);
+
+    asAdmin()->get(route('stocks.index'))
+        ->assertInertia(fn (Assert $page) => $page->loadDeferredProps('default', fn (Assert $reload) => $reload
+            ->where('stocks.0.batch.expiry_date', fn ($expiry) => Carbon::parse($expiry)->timezone(config('app.timezone'))->toDateString() === '2027-06-30')
         ));
 });

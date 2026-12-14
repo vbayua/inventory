@@ -5,6 +5,7 @@ import { Link } from '@inertiajs/react';
 import { ColumnDef } from '@tanstack/react-table';
 import { DataTableColumnHeader } from '../data-table-column-header';
 import { ActionDropdown } from './action-dropdown';
+import ExpiryBadge from './expiry-badge';
 
 /**
  * Keeps clicks and key presses on links inside a row from also triggering the row's own navigation.
@@ -15,38 +16,30 @@ export const columns: ColumnDef<Stock>[] = [
     {
         id: 'actions',
         enableHiding: false,
-        cell: ({ row }) => <ActionDropdown item={row.original} className="justify-center sticky left-0" />,
-        size: 80
+        cell: ({ row }) => <ActionDropdown item={row.original} className="sticky left-0 justify-center" />,
+        size: 80,
     },
 
     {
         id: 'product_sku',
-        accessorKey: 'SKU',
         accessorFn: (row) => row.product?.sku,
-        header: 'Kode Item (SKU)',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Product" />,
         filterFn: (row, id, value) => {
             if (!value) return true;
             const cell = row.getValue<string | undefined>(id);
             return (cell ?? '').toLowerCase() === String(value).toLowerCase();
         },
-        cell: ({ row }) => {
-            return <div className="flex flex-col gap-0">
-                {row.original.product?.sku ?? '-'}
-                <span className="text-sm text-muted-foreground">
-                    {row.original.batch?.batch_number ?? '-'}
-                </span>
+        cell: ({ row }) => (
+            <div className="flex flex-col">
+                <span className="font-medium">{row.original.product?.name ?? '-'}</span>
+                <span className="text-muted-foreground text-xs">{row.original.product?.sku ?? '-'}</span>
             </div>
-        },
+        ),
     },
     {
         id: 'batch_number',
-        accessorKey: 'Batch Number',
         accessorFn: (row) => row.batch?.batch_number ?? '-',
         header: 'No.Batch',
-        meta: {
-            filterVariant: 'select',
-        },
-        // Explicit exact match filter
         filterFn: (row, id, value) => {
             if (!value) return true;
             const cell = row.getValue<string | undefined>(id);
@@ -54,35 +47,26 @@ export const columns: ColumnDef<Stock>[] = [
         },
         cell: ({ row }) => row.original.batch?.batch_number ?? '-',
     },
-
+    {
+        id: 'expiry_date',
+        accessorFn: (row) => row.batch?.expiry_date ?? '9999-12-31',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Expiry" />,
+        cell: ({ row }) => <ExpiryBadge date={row.original.batch?.expiry_date} className="text-sm" />,
+    },
     {
         id: 'product_name',
-        accessorKey: 'Product Name',
         accessorFn: (row) => row.product?.name,
         header: 'Nama',
-        meta: {
-            filterVariant: 'select',
-        },
         cell: ({ row }) => row.original.product?.name ?? '-',
     },
     {
         id: 'product_type',
-        accessorKey: 'Product Type',
         accessorFn: (row) => row.product?.product_type?.type_code,
         header: 'Jenis Product',
-        meta: {
-            filterVariant: 'select',
-        },
         cell: ({ row }) => row.original.product?.product_type?.type_code ?? '-',
     },
     {
-        accessorKey: 'Quantity',
-        header: 'Qty',
-        cell: ({ row }) => <span className="tabular-nums">{formatQuantity(row.original.quantity, row.original.unit)}</span>,
-    },
-    {
         id: 'location_name',
-        accessorKey: 'Location',
         accessorFn: (row) => row.location?.name,
         header: 'Lokasi',
         cell: ({ row }) => {
@@ -90,35 +74,42 @@ export const columns: ColumnDef<Stock>[] = [
             if (!location?.id) {
                 return '-';
             }
+            const warehouse = location.warehouse;
             return (
-                <Link href={route('location.show', location.id)} onDoubleClick={stopRowEvent} onKeyDown={stopRowEvent} className="hover:underline">
-                    {location.name}
-                </Link>
+                <span className="flex flex-col">
+                    <Link
+                        href={route('location.show', location.id)}
+                        onDoubleClick={stopRowEvent}
+                        onKeyDown={stopRowEvent}
+                        className="hover:underline"
+                    >
+                        {location.name}
+                    </Link>
+                    {warehouse?.id && (
+                        <Link
+                            href={route('warehouse.show', warehouse.id)}
+                            onDoubleClick={stopRowEvent}
+                            onKeyDown={stopRowEvent}
+                            className="text-muted-foreground text-xs hover:underline"
+                        >
+                            {warehouse.name}
+                        </Link>
+                    )}
+                </span>
             );
-        },
-        meta: {
-            filterVariant: 'select',
         },
     },
     {
+        id: 'quantity',
+        accessorFn: (row) => Number(row.quantity),
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" className="justify-end" />,
+        cell: ({ row }) => <div className="text-right tabular-nums">{formatQuantity(row.original.quantity, row.original.unit)}</div>,
+    },
+    {
         id: 'warehouse_name',
-        accessorKey: 'Warehouse',
-        accessorFn: (row) => row.location?.warehouse?.name, // for filtering and sorting
+        accessorFn: (row) => row.location?.warehouse?.name,
         header: 'Gudang',
-        cell: ({ row }) => {
-            const warehouse = row.original?.location?.warehouse;
-            if (!warehouse?.id) {
-                return '-';
-            }
-            return (
-                <Link href={route('warehouse.show', warehouse.id)} onDoubleClick={stopRowEvent} onKeyDown={stopRowEvent} className="hover:underline">
-                    {warehouse.name}
-                </Link>
-            );
-        },
-        meta: {
-            filterVariant: 'select',
-        },
+        cell: ({ row }) => row.original.location?.warehouse?.name ?? '-',
     },
     {
         id: 'supplier_name',

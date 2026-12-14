@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,7 +15,7 @@ class QcInspection extends Model
         'receive_order_id', 'receive_order_item_id', 'qc_checklist_id',
         'inspector_user_id', 'status', 'inspection_date', 'notes', 'rejection_reason',
         'quantity_passed', 'quantity_rejected',
-        'approved_by', 'approved_at'
+        'approved_by', 'approved_at',
     ];
 
     protected $casts = ['inspection_date' => 'datetime', 'approved_at' => 'datetime'];
@@ -57,5 +58,14 @@ class QcInspection extends Model
     public function operationContext(): MorphOne
     {
         return $this->morphOne(OperationDetail::class, 'context');
+    }
+
+    /**
+     * Inspections still waiting on an inspector or an approver: not rejected and not yet decided.
+     */
+    public function scopeNeedsAction(Builder $query): Builder
+    {
+        return $query->where('status', '!=', 'reject')
+            ->whereDoesntHave('approval', fn (Builder $approval) => $approval->whereIn('status', ['approved', 'rejected']));
     }
 }

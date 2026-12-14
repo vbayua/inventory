@@ -6,12 +6,24 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import SelectCommand from '@/components/ui/select-command';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
+import { formatDate, formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BreadcrumbItem } from '@/types';
 import { Batch, Location, Product, ProductsWithLinks, Stock, Unit, Warehouse } from '@/types/resources';
 import { Deferred, Head, router } from '@inertiajs/react';
 import { format } from 'date-fns';
-import { BoxesIcon, CalendarIcon, ChevronsUpDown, NotepadTextIcon, PackageIcon } from 'lucide-react';
+import {
+    ArrowDownToLine,
+    ArrowLeftRight,
+    ArrowUpFromLine,
+    BoxesIcon,
+    CalendarIcon,
+    ChevronsUpDown,
+    LucideIcon,
+    NotepadTextIcon,
+    PackageIcon,
+    Undo2,
+} from 'lucide-react';
 import { SubmitEventHandler, useEffect, useState } from 'react';
 
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -23,7 +35,6 @@ import TransferSection from './page-components/Create/TransferSection';
 import ContainerFormLayout from '@/components/container-form-layout';
 import PageHeader from '@/components/page-header';
 import ReturnSection from './page-components/Create/ReturnSection';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import OperationCardSkeleton from '@/components/operations/operation-card-skeleton';
 
@@ -39,6 +50,13 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 type OperationType = 'outbound' | 'inbound' | 'adjustment' | 'transfer' | 'return';
+
+const operationTypes = [
+    { value: 'inbound', label: 'Stock In', description: 'Stock arrives outside a purchase order.', icon: ArrowDownToLine },
+    { value: 'outbound', label: 'Stock Out', description: 'Stock leaves, e.g. used or sent out.', icon: ArrowUpFromLine },
+    { value: 'transfer', label: 'Transfer', description: 'Move stock between locations.', icon: ArrowLeftRight },
+    { value: 'return', label: 'Return', description: 'Stock comes back into a location.', icon: Undo2 },
+] as const satisfies { value: OperationType; label: string; description: string; icon: LucideIcon }[];
 
 type OperationProps = {
     stocks?: Stock[];
@@ -75,13 +93,6 @@ export default function Create({
         operationType: operationType ? operationType : 'outbound',
     });
 
-    const operationTypes = [
-        { value: 'outbound', label: 'Stock Out (Keluar/Pengeluaran)' },
-        { value: 'inbound', label: 'Stock In (Masuk/Penerimaan)' },
-        { value: 'transfer', label: 'Transfer Stock (Pindah)' },
-        { value: 'return', label: 'Pengembalian Stock' },
-    ];
-
     const [operationTypeData, setOperationType] = useState<OperationType>(operationType ?? 'outbound');
 
     const createOperation: SubmitEventHandler = (e) => {
@@ -111,13 +122,62 @@ export default function Create({
         form.resetLocation();
         form.resetWarehouse();
         form.setData('quantity', 0);
-        form.setData('date', '');
+        form.setData('date', format(new Date(), 'yyyy-MM-dd'));
         form.setData('remarks', '');
     };
 
     const handleProductSelect = (product: Product) => {
         form.handleProductChange(product);
     };
+
+    /** Total on hand for a batch across all locations. */
+    const availableInBatch = (batchId: number) =>
+        (stocks ?? []).filter((item) => item.batch_id === batchId).reduce((total, item) => total + Number(item.quantity), 0);
+
+    /** The product's batches, first-expiry-first: soonest expiry on top, batches without expiry last. */
+    const batchesFefo = [...(form.filteredBatches as Batch[])].sort((a, b) => {
+        if (!a.expiry_date) return b.expiry_date ? 1 : 0;
+        if (!b.expiry_date) return -1;
+        return a.expiry_date.localeCompare(b.expiry_date);
+    });
+
+    const locationName = (id?: string) => (locations ?? []).find((location) => String(location.id) === String(id))?.name;
+    const availableAt = (locationId?: string) =>
+        (stocks ?? [])
+            .filter(
+                (item) =>
+                    String(item.product_id) === form.data.product &&
+                    String(item.batch_id) === form.data.batch &&
+                    String(item.location_id) === String(locationId),
+            )
+            .reduce((total, item) => total + Number(item.quantity), 0);
+
+    /** One sentence describing what submitting will do, plus what is left at the source for outgoing moves. */
+    const summary = (() => {
+        const quantity = Number(form.data.quantity);
+        if (!form.selectedProduct || !form.selectedBatch || !quantity) {
+            return null;
+        }
+
+        const typeLabel = operationTypes.find((type) => type.value === operationTypeData)?.label ?? operationTypeData;
+        const what = `${formatQuantity(quantity, form.data.unit)} of ${form.selectedProduct.name}, batch ${form.selectedBatch.batch_number}`;
+        const isTransfer = operationTypeData === 'transfer';
+        const sourceId = isTransfer ? form.data.source_location : form.data.location;
+        const place = isTransfer
+            ? `from ${locationName(form.data.source_location) ?? '?'} to ${locationName(form.data.destination_location) ?? '?'}`
+            : `at ${locationName(form.data.location) ?? '?'}`;
+        const isOutgoing = operationTypeData === 'outbound' || isTransfer;
+        const available = sourceId ? availableAt(sourceId) : null;
+
+        return {
+            sentence: `${typeLabel}: ${what} ${place}.`,
+            availableText:
+                isOutgoing && available !== null
+                    ? `Available there: ${formatQuantity(available, form.data.unit)}. Left after this: ${formatQuantity(Math.max(available - quantity, 0), form.data.unit)}.`
+                    : null,
+            exceedsAvailable: isOutgoing && available !== null && quantity > available,
+        };
+    })();
 
     const [productDialogOpen, setProductDialogOpen] = useState(false);
     const [batchPopoverOpen, setBatchPopoverOpen] = useState(false);
@@ -144,26 +204,32 @@ export default function Create({
                     )}
                 >
                 <form onSubmit={createOperation} className="mb-6 space-y-6">
-                    <PageHeader
-                        title="Operasi Stok"
-                        description={operationTypes.find((type) => type.value === operationTypeData)?.label}
-                    />
+                    <PageHeader title="Operasi Stok" description="Choose what is happening to the stock, then fill in the details." />
 
-                    <div>
-                        <Select onValueChange={toggleOperationType} value={operationTypeData}>
-                            <SelectTrigger className="w-full">
-                                <SelectValue placeholder="Pilih jenis operasi (In, Out, Transfer)" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectGroup>
-                                    {operationTypes.map((type) => (
-                                        <SelectItem className="hover:bg-accent hover:text-accent-foreground" key={type.value} value={type.value}>
-                                            {type.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectGroup>
-                            </SelectContent>
-                        </Select>
+                    <div role="radiogroup" aria-label="Operation type" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                        {operationTypes.map((type) => {
+                            const isSelected = type.value === operationTypeData;
+
+                            return (
+                                <button
+                                    key={type.value}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={isSelected}
+                                    onClick={() => toggleOperationType(type.value)}
+                                    className={cn(
+                                        'hover:bg-muted/50 focus-visible:ring-ring flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none',
+                                        isSelected && 'border-primary bg-primary/5',
+                                    )}
+                                >
+                                    <span className="flex items-center gap-2 text-sm font-medium">
+                                        <type.icon className={cn('h-4 w-4', isSelected ? 'text-primary' : 'text-muted-foreground')} />
+                                        {type.label}
+                                    </span>
+                                    <span className="text-muted-foreground text-xs">{type.description}</span>
+                                </button>
+                            );
+                        })}
                     </div>
                     {/*ADJUSTMENT SECTION*/}
 
@@ -242,7 +308,7 @@ export default function Create({
                                         </PopoverTrigger>
                                         <PopoverContent className="p-0" align="start">
                                             <SelectCommand
-                                                lists={form.filteredBatches}
+                                                lists={batchesFefo}
                                                 getKey={(item) => item.id}
                                                 getId={(item) => item.id}
                                                 getLabel={(item) => item.batch_number}
@@ -268,7 +334,15 @@ export default function Create({
                                                         </Button>
                                                     </>
                                                 }
-                                                renderItem={(item) => <span>{item.batch_number}</span>}
+                                                renderItem={(item) => (
+                                                    <span className="flex w-full flex-col">
+                                                        <span>{item.batch_number}</span>
+                                                        <span className="text-muted-foreground text-xs">
+                                                            {formatQuantity(availableInBatch(item.id))} on hand ·{' '}
+                                                            {item.expiry_date ? `exp. ${formatDate(item.expiry_date)}` : 'no expiry'}
+                                                        </span>
+                                                    </span>
+                                                )}
                                             />
                                         </PopoverContent>
                                     </Popover>
@@ -363,6 +437,16 @@ export default function Create({
                                 className={cn('w-full', form.errors.remarks && 'text-muted-foreground border-red-500')}
                             />
                         </div>
+                    {summary && (
+                        <div
+                            role="status"
+                            className={cn('rounded-md border p-4 text-sm', summary.exceedsAvailable && 'border-destructive bg-destructive/5 text-destructive')}
+                        >
+                            <p className="font-medium">{summary.sentence}</p>
+                            {summary.availableText && <p className="text-muted-foreground mt-1">{summary.availableText}</p>}
+                            {summary.exceedsAvailable && <p className="mt-1">The quantity is more than what is available at the source location.</p>}
+                        </div>
+                    )}
                     <div className="flex justify-center w-full">
                         <Button variant="default" type="submit" className="w-full sm:w-auto" disabled={form.processing}>
                             Buat Operasi Stok

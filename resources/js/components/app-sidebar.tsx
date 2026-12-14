@@ -8,6 +8,7 @@ import {
     SidebarGroupLabel,
     SidebarHeader,
     SidebarMenu,
+    SidebarMenuBadge,
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarTrigger,
@@ -182,12 +183,34 @@ const purchaseOrderNavItems: NavItem[] = [
     },
 ];
 
+/** Ordered by the procurement flow: buy, inspect, stock, produce, then master data. */
 const mainNavItems: NavItem[] = [
     {
         title: 'Dashboard',
         href: 'dashboard',
         icon: ChartBar,
         uri: 'dashboard',
+    },
+    {
+        title: 'Purchasing',
+        href: 'purchase-orders.index',
+        icon: Box,
+        items: purchaseOrderNavItems,
+        uri: 'purchase-orders',
+    },
+    {
+        title: 'Quality Control',
+        href: 'qc.inspections.index',
+        icon: ShieldCheck,
+        items: qcNavItems,
+        uri: 'qc_inspection',
+    },
+    {
+        title: 'Data Stock',
+        href: 'stocks.index',
+        icon: ChartBar,
+        items: stockNavItems,
+        uri: 'stock',
     },
     {
         title: 'Production',
@@ -204,20 +227,6 @@ const mainNavItems: NavItem[] = [
         uri: 'product',
     },
     {
-        title: 'Data Gudang',
-        href: 'warehouse.index',
-        icon: Building2,
-        items: warehouseNavItems,
-        uri: 'warehouse',
-    },
-    {
-        title: 'Data Stock',
-        href: 'stocks.index',
-        icon: ChartBar,
-        items: stockNavItems,
-        uri: 'stock',
-    },
-    {
         title: 'Data Supplier',
         href: 'suppliers.index',
         icon: Building,
@@ -225,18 +234,11 @@ const mainNavItems: NavItem[] = [
         uri: 'supplier',
     },
     {
-        title: 'Purchasing',
-        href: 'purchase-orders.index',
-        icon: Box,
-        items: purchaseOrderNavItems,
-        uri: 'purchase-orders',
-    },
-    {
-        title: 'Quality Control',
-        href: 'qc.inspections.index',
-        icon: ShieldCheck,
-        items: qcNavItems,
-        uri: 'qc_inspection',
+        title: 'Data Gudang',
+        href: 'warehouse.index',
+        icon: Building2,
+        items: warehouseNavItems,
+        uri: 'warehouse',
     },
 ];
 
@@ -250,6 +252,8 @@ export function AppSidebar() {
     const currentUri = typeof page.props.uri === 'string' ? page.props.uri : null;
     const isActive = (uri?: string): boolean => isUriActive(currentUri, uri);
     const anySubItemIsActive = (items: NavItem[]): boolean => items.some((subItem) => isActive(subItem.uri));
+    const qcNeedsActionCount = typeof page.props.qcNeedsActionCount === 'number' ? page.props.qcNeedsActionCount : 0;
+    const badgeFor = (uri?: string): number => (uri === 'qc/inspections' ? qcNeedsActionCount : 0);
 
     return (
         <Sidebar collapsible="offcanvas" variant="inset" className="w-64 shrink-0">
@@ -286,6 +290,11 @@ export function AppSidebar() {
                                             <div className="flex items-center font-bold">
                                                 <span className="flex-auto">{item.icon && <Icon iconNode={item.icon} className="mr-2 w-4" />}</span>
                                                 {item.title}
+                                                {item.uri === 'qc_inspection' && qcNeedsActionCount > 0 && (
+                                                    <span className="bg-primary text-primary-foreground ml-2 rounded-full px-1.5 text-xs font-medium tabular-nums">
+                                                        {qcNeedsActionCount}
+                                                    </span>
+                                                )}
                                             </div>
                                             <ChevronUp className="ml-auto transition-transform duration-200 ease-in-out group-data-[state=open]/collapsible:rotate-180" />
                                         </CollapsibleTrigger>
@@ -302,6 +311,9 @@ export function AppSidebar() {
                                                                 {subItem.title}
                                                             </Link>
                                                     </SidebarMenuButton>
+                                                    {badgeFor(subItem.uri) > 0 && (
+                                                        <SidebarMenuBadge aria-label={`${badgeFor(subItem.uri)} need action`}>{badgeFor(subItem.uri)}</SidebarMenuBadge>
+                                                    )}
                                                 </SidebarMenuItem>
                                             ))}
                                             </SidebarGroupContent>

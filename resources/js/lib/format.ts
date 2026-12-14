@@ -59,3 +59,20 @@ export function formatQuantity(quantity: string | number | null | undefined, uni
 
     return unitName ? `${amount} ${unitName}` : amount;
 }
+
+/**
+ * Whole days from today to the given date; negative once it has passed. Null when there is no date.
+ */
+export function daysUntil(value: string | number | Date | null | undefined): number | null {
+    const date = toDate(value);
+
+    if (!date) {
+        return null;
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    date.setHours(0, 0, 0, 0);
+
+    return Math.round((date.getTime() - today.getTime()) / 86_400_000);
+}

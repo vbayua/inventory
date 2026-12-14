@@ -12,8 +12,10 @@ use App\Http\Requests\UpdateStockRequest;
 use App\Models\Operation;
 use App\Models\ProductionOrderPick;
 use App\Models\Stock;
+use App\Service\StockCardService;
 use App\Service\StockOperationService;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
@@ -36,7 +38,7 @@ class StockController extends Controller
                 'product.productType:id,name,type_code',
                 'location:id,name,warehouse_id',
                 'location.warehouse:id,name',
-                'batch:id,batch_number,supplier_id',
+                'batch:id,batch_number,supplier_id,expiry_date',
                 'batch.supplier:id,partner_id',
                 'batch.supplier.partner:id,name',
             ])->get(), rescue: true),
@@ -104,95 +106,22 @@ class StockController extends Controller
     /**
      * Display the stock card for the specified resource.
      */
-    public function stockCard(Stock $stock)
+    public function stockCard(Request $request, Stock $stock, StockCardService $stockCardService)
     {
-        $operations = Operation::with([
-            'product:id,name,sku,product_type_id',
-            'product.productType:id,name,type_code',
-            'location:id,name,warehouse_id',
-            'location.warehouse:id,name',
-            'batch:id,batch_number,supplier_id',
-            'batch.supplier:id,partner_id',
-            'batch.supplier.partner:id,name',
-            'user:id,name',
-        ])
-            ->where('product_id', $stock->product_id)
-            ->where('batch_id', $stock->batch_id)
-            ->orderBy('operation_date', 'asc')
-            ->orderBy('id', 'asc')
-            ->get();
-        // $operations = Inertia::lazy(fn() => $operationsData);
+        $filters = $request->validate([
+            'scope' => ['nullable', 'in:all,location'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+        $scope = $filters['scope'] ?? 'all';
 
-        $totalLocations = Stock::where('product_id', $stock->product_id)
-            ->where('batch_id', $stock->batch_id)->distinct('location_id')->count();
-        $totalStockQuantityAcrossLocations = Stock::where('product_id', $stock->product_id)
-            ->where('batch_id', $stock->batch_id)
-            ->sum('quantity');
+        $card = $stockCardService->build(
+            $stock,
+            atLocation: $scope === 'location',
+            from: isset($filters['from']) ? Carbon::parse($filters['from']) : null,
+            to: isset($filters['to']) ? Carbon::parse($filters['to']) : null,
+        );
 
-        // Compute delta for each operation type
-        $operationDeltas = $operations->map(function ($op) {
-            $type = $op->operation_type;
-
-            // Normalize types to your domain semantics
-            // inbound => +qty, outbound => -qty, adjustment(addition) => +qty, adjustment(subtraction) => -qty,
-            // return => +qty, transfer => 0 (when aggregating across locations)
-            $qty = (float) $op->quantity;
-
-            $delta = 0.0;
-            if ($type === 'inbound') {
-                $delta = +$qty;
-            } elseif ($type === 'outbound') {
-                $delta = -$qty;
-            } elseif ($type === 'adjustment') {
-                // When stored, remarks or a dedicated field may indicate addition/subtraction.
-                // If you persist adjustmentType, use it here; otherwise infer from remarks.
-                // Example assumes you have "addition"/"subtraction" in remarks, adjust to your actual data.
-                $adj = null;
-                if (isset($op->remarks)) {
-                    $r = strtolower($op->remarks);
-                    if (str_contains($r, 'addition')) {
-                        $adj = 'addition';
-                    }
-                    if (str_contains($r, 'subtraction')) {
-                        $adj = 'subtraction';
-                    }
-                }
-                if ($adj === 'subtraction') {
-                    $delta = -$qty;
-                } else {
-                    $delta = +$qty;
-                }
-            } elseif ($type === 'return') {
-                $delta = +$qty;
-            } elseif ($type === 'transfer') {
-                // Aggregated card across locations: neutralize transfers
-                $delta = 0.0;
-            } else {
-                // Unknown type -> neutral
-                $delta = 0.0;
-            }
-
-            // Attach the computed delta
-            $op->delta = $delta;
-
-            return $op;
-        });
-
-        $netSum = $operationDeltas->sum('delta');
-
-        // Opening balance so final balance equals current total across locations
-        $openingBalance = (float) $totalStockQuantityAcrossLocations - (float) $netSum;
-
-        // Build running balance sequence
-        $running = 0.0;
-        $operationsWithBalance = $operationDeltas->map(function ($op) use (&$running, $openingBalance) {
-            $running += (float) $op->delta;
-            $op->balance = $openingBalance + $running;
-
-            return $op;
-        });
-
-        // dd($operationsWithBalance, $openingBalance);
         return Inertia('Stocks/StockCard', [
             'stock' => $stock->load([
                 'product:id,name,sku,product_type_id',
@@ -203,10 +132,20 @@ class StockController extends Controller
                 'batch.supplier:id,partner_id',
                 'batch.supplier.partner:id,name',
                 'user:id,name']),
-            'operations' => $operationsWithBalance,
-            'total_locations' => $totalLocations,
-            'total_stock_quantity_across_locations' => $totalStockQuantityAcrossLocations,
-            'opening_balance' => $openingBalance,
+            'operations' => $card['operations'],
+            'summary' => [
+                'opening_balance' => $card['opening_balance'],
+                'total_in' => $card['total_in'],
+                'total_out' => $card['total_out'],
+                'closing_balance' => $card['closing_balance'],
+            ],
+            'total_locations' => Stock::where('product_id', $stock->product_id)
+                ->where('batch_id', $stock->batch_id)->distinct('location_id')->count(),
+            'filters' => [
+                'scope' => $scope,
+                'from' => $filters['from'] ?? null,
+                'to' => $filters['to'] ?? null,
+            ],
         ]);
     }
 
@@ -340,100 +279,17 @@ class StockController extends Controller
             'batch.supplier.partner:id,name',
             'user:id,name']);
 
-        $operations = Operation::with([
-            'product:id,name,sku,product_type_id',
-            'product.productType:id,name,type_code',
-            'location:id,name,warehouse_id',
-            'location.warehouse:id,name',
-            'batch:id,batch_number,supplier_id',
-            'batch.supplier:id,partner_id',
-            'batch.supplier.partner:id,name',
-            'user:id,name',
-        ])
-            ->where('product_id', $stock->product_id)
-            ->where('batch_id', $stock->batch_id)
-            ->whereBetween('operation_date', [($cutoffDate ?? Carbon::parse('1900-01-01')), now()])
-            ->orderBy('operation_date', 'asc')
-            ->orderBy('id', 'asc')
-            ->get();
+        $from = request()->filled('from') ? Carbon::parse(request()->query('from')) : $cutoffDate;
+        $to = request()->filled('to') ? Carbon::parse(request()->query('to')) : null;
 
-        $totalLocations = Stock::where('product_id', $stock->product_id)
+        $card = app(StockCardService::class)->build($stock, atLocation: request()->query('scope') === 'location', from: $from, to: $to);
+        $operationsWithBalance = $card['operations'];
+
+        $stock->total_locations = Stock::where('product_id', $stock->product_id)
             ->where('batch_id', $stock->batch_id)->distinct('location_id')->count();
-        $totalStockQuantityAcrossLocations = Stock::where('product_id', $stock->product_id)
-            ->where('batch_id', $stock->batch_id)
-            ->sum('quantity');
-        $stock->total_locations = $totalLocations;
-
-        $operationDeltas = $operations->map(function ($op) {
-            $type = $op->operation_type;
-
-            // Normalize types to your domain semantics
-            // inbound => +qty, outbound => -qty, adjustment(addition) => +qty, adjustment(subtraction) => -qty,
-            // return => +qty, transfer => 0 (when aggregating across locations)
-            $qty = (float) $op->quantity;
-
-            $delta = 0.0;
-            if ($type === 'initial') {
-                $delta = +$qty;
-            } elseif ($type === 'inbound') {
-                $delta = +$qty;
-            } elseif ($type === 'outbound') {
-                $delta = -$qty;
-            } elseif ($type === 'adjustment') {
-                // When stored, remarks or a dedicated field may indicate addition/subtraction.
-                // If you persist adjustmentType, use it here; otherwise infer from remarks.
-                // Example assumes you have "addition"/"subtraction" in remarks, adjust to your actual data.
-                $adj = null;
-                if (isset($op->remarks)) {
-                    $r = strtolower($op->remarks);
-                    if (str_contains($r, 'addition')) {
-                        $adj = 'addition';
-                    }
-                    if (str_contains($r, 'subtraction')) {
-                        $adj = 'subtraction';
-                    }
-                }
-                if ($adj === 'subtraction') {
-                    $delta = -$qty;
-                } else {
-                    $delta = +$qty;
-                }
-            } elseif ($type === 'return') {
-                $delta = +$qty;
-            } elseif ($type === 'transfer') {
-                // Aggregated card across locations: neutralize transfers
-                $delta = 0.0;
-            } elseif ($type === 'transfer_in') {
-                $delta = +$qty;
-            } elseif ($type === 'transfer_out') {
-                $delta = -$qty;
-            } else {
-                // Unknown type -> neutral
-                $delta = 0.0;
-            }
-
-            // Attach the computed delta
-            $op->delta = $delta;
-
-            return $op;
-        });
-
-        $netSum = $operationDeltas->sum('delta');
-
-        // Opening balance so final balance equals current total in location
-        $openingBalance = (float) $totalStockQuantityAcrossLocations - (float) $netSum;
-
-        // Build running balance sequence
-        $running = 0.0;
-        $operationsWithBalance = $operationDeltas->map(function ($op) use (&$running, $openingBalance) {
-            $running += (float) $op->delta;
-            $op->balance = $openingBalance + $running;
-
-            return $op;
-        });
 
         // Data periode
-        $dataPeriode = $cutoffDate ? $cutoffDate->format('d/m/Y').' to '.now()->format('d/m/Y') : 'All Time';
+        $dataPeriode = $from ? $from->format('d/m/Y').' to '.($to ?? now())->format('d/m/Y') : 'All Time';
 
         return Excel::download(new StockCardViewAllExport($operationsWithBalance, $stock, $dataPeriode), $fileName, \Maatwebsite\Excel\Excel::MPDF);
 
