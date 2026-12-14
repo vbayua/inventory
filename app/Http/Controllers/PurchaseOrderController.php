@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -65,8 +66,8 @@ class PurchaseOrderController extends Controller
         $purchaseOrder->load([
             'items',
             'items.product:id,name,sku,unit',
-            'supplier:id,partner_id',
-            'supplier.partner:id,name',
+            'supplier:id,partner_id,phone_number,email,address',
+            'supplier.partner:id,name,phone_number,email,address',
             'user:id,name',
         ]);
 
@@ -129,6 +130,16 @@ class PurchaseOrderController extends Controller
         $userId = Auth::id();
         DB::beginTransaction();
         try {
+            // Lock the order before reading anything, so a concurrent receipt for the same
+            // order waits here and then sees this one's committed quantities.
+            $purchaseOrder = PurchaseOrder::whereKey($purchaseOrder->getKey())->lockForUpdate()->firstOrFail();
+
+            $overReceivedLines = $purchaseOrder->overReceivedLines($receiveOrder['items']);
+
+            if ($overReceivedLines !== []) {
+                throw ValidationException::withMessages($overReceivedLines);
+            }
+
             $newReceiveOrder = $purchaseOrder->receive_orders()->create([
                 'receive_number' => $receiveOrder['receive_order_number'],
                 'reference_number' => $receiveOrder['reference_number'] ?? null,
@@ -181,6 +192,10 @@ class PurchaseOrderController extends Controller
             } elseif ($anyReceived) {
                 $purchaseOrder->update(['status' => 'partially_received']);
             }
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            throw $e;
         } catch (\Exception $e) {
             DB::rollBack();
 

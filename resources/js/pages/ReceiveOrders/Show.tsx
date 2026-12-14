@@ -35,8 +35,6 @@ const breadcrumbs: BreadcrumbItem[] = [
 export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
     breadcrumbs[1].href = `/receive-orders/${receiveOrder.id}`;
 
-    // console.log(receiveOrder);
-    // console.log(receiveOrder.receive_order_items);
     const receiveItems = receiveOrder.receive_order_items;
 
     const [receiveOrderNotes, setReceiveOrderNotes] = useState(receiveOrder.notes ?? '');
@@ -47,6 +45,9 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
     };
 
     const supplierDetail = receiveOrder.purchase_order?.supplier;
+    const supplierPhone = supplierDetail?.phone_number || supplierDetail?.partner?.phone_number;
+    const supplierEmail = supplierDetail?.email || supplierDetail?.partner?.email;
+    const supplierAddress = supplierDetail?.address || supplierDetail?.partner?.address;
     const statusConfig = {
         pending:
             { variant: 'outline', style: 'bg-yellow-100 text-yellow-800', label: 'Pending' },
@@ -86,7 +87,7 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={`PO - ${receiveOrder.receive_number}`} />
+            <Head title={`RO - ${receiveOrder.receive_number}`} />
             <ContainerLayout>
                 <div className="space-y-6">
                     <div className="flex items-center justify-between">
@@ -222,7 +223,7 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                                         <PhoneCall className="mr-2 inline-block h-4 w-4" />
                                         <div>
                                             <p className="text-foreground text-sm">
-                                                {supplierDetail?.phone_number ? <a href={`tel:${supplierDetail?.phone_number}`}>{supplierDetail?.phone_number}</a> : '-'}
+                                                {supplierPhone ? <a href={`tel:${supplierPhone}`}>{supplierPhone}</a> : '-'}
                                             </p>
                                         </div>
                                     </div>
@@ -230,15 +231,14 @@ export default function Show({ receiveOrder }: { receiveOrder: ReceiveOrder }) {
                                     <div className="flex items-center gap-2">
                                         <Mail className="mr-2 inline-block h-4 w-4" />
                                         <div>
-                                            <p className="text-foreground text-sm">{supplierDetail?.email ?? '-'}</p>
+                                            <p className="text-foreground text-sm">{supplierEmail || '-'}</p>
                                         </div>
                                     </div>
 
                                     <div className="flex items-center gap-2">
                                         <MapPin className="mr-2 inline-block h-4 w-4" />
                                         <div>
-                                            <p className="text-foreground text-sm">{supplierDetail?.address ?? '-'}</p>
-                                            {/*<p className="text-lg font-medium">{receiveOrder.supplier?.address || '-'}</p>*/}
+                                            <p className="text-foreground text-sm">{supplierAddress || '-'}</p>
                                         </div>
                                     </div>
                                 </div>

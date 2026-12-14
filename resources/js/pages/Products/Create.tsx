@@ -89,7 +89,6 @@ type Warehouse = {
 };
 
 export default function Create({
-    categories,
     suppliers,
     units,
     product_types,
@@ -105,7 +104,7 @@ export default function Create({
     locations: Location[];
     partners: Partner[];
 }) {
-    const { data, setData, post, reset, processing, errors } = useForm<Required<CreateProductForm>>({
+    const { data, setData, post, reset, transform, processing, errors } = useForm<Required<CreateProductForm>>({
         name: '',
         sku: '',
         unit: '',
@@ -129,7 +128,6 @@ export default function Create({
         has_manufacturer: false,
     });
 
-    const isBeginStockChecked = data.with_begin_stock;
     const [unitPopover, setUnitPopover] = useState(false);
     const [supplierPopover, setSupplierPopover] = useState(false);
     const [manufacturePopover, setManufacturePopover] = useState(false);
@@ -145,20 +143,17 @@ export default function Create({
     }, [supplierPopover, partners, suppliers]);
     const createProductHandler: FormEventHandler = (e) => {
         e.preventDefault();
-        if (data.category_id === 'none') setData('category_id', null);
-        if (data.supplier_id === 'none') setData('supplier_id', null);
-        console.log('Creating product with data:', data);
+        transform((formData) => ({
+            ...formData,
+            category_id: formData.category_id === 'none' ? null : formData.category_id,
+            supplier_id: formData.supplier_id === 'none' ? null : formData.supplier_id,
+        }));
         post(route('products.store'), {
             preserveScroll: true,
             onSuccess: () => {
-                console.log('create post with data:', data);
                 reset();
             },
             onError: (errors) => {
-                // reset()
-                setData('with_begin_stock', false);
-                setData('supplier_id', '');
-                setData('manufacturer_name', '');
                 Object.entries(errors).forEach(([field, message]) => {
                     toast.error(`${field}: ${message}`, { id: `error-${field}` });
                 });
@@ -222,7 +217,7 @@ export default function Create({
                             </SelectContent>
                         </Select>
 
-                        <InputError message={errors.unit} />
+                        <InputError message={errors.product_type_id} />
                     </div>
                     <div className={`grid gap-2 ${productIsRawMaterial ? 'md:grid-cols-2' : ''}`}>
                         <div className="grid gap-2">
@@ -243,9 +238,9 @@ export default function Create({
                         </div>
                         {productIsRawMaterial && (
                             <div className="grid gap-2">
-                                <Label htmlFor="name">Scientific Name (INCI name)</Label>
+                                <Label htmlFor="scientific_name">Scientific Name (INCI name)</Label>
                                 <Input
-                                    id="name"
+                                    id="scientific_name"
                                     value={data.scientific_name}
                                     onChange={(e) => setData('scientific_name', e.target.value)}
                                     className="mt-1 block w-full"
@@ -330,7 +325,7 @@ export default function Create({
                     </div>
                     {brandNameIsChecked && (
                         <div className="grid gap-2">
-                            <Label htmlFor="name">Brand Name</Label>
+                            <Label htmlFor="brand_name">Brand Name</Label>
 
                             <Input
                                 id="brand_name"

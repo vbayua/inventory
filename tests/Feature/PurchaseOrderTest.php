@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Requests\ReceiveOrderStoreRequest;
 use App\Models\Batch;
 use App\Models\Location;
 use App\Models\Operation;
@@ -12,16 +13,14 @@ use App\Models\ReceiveOrder;
 use App\Models\ReceiveOrderItem;
 use App\Models\Stock;
 use App\Models\Supplier;
-use App\Models\Unit;
-use App\Models\User;
 use App\Service\BatchAssignmentService;
 use App\Service\StockOperationService;
 use Database\Seeders\BlankStateSeeder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Inertia\Testing\AssertableInertia as Assert;
 
-use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseCount;
 use function Pest\Laravel\assertDatabaseHas;
-use function Pest\Laravel\assertDatabaseMissing;
 
 beforeEach(function () {
     $this->seed(BlankStateSeeder::class);
@@ -57,7 +56,7 @@ function createPurchaseOrderWithItems(
         'products' => $products,
         'itemsPayload' => $itemsPayload,
         'poPayload' => [
-            'po_number' => 'PO-' . fake()->unique()->numberBetween(1000, 9999),
+            'po_number' => 'PO-'.fake()->unique()->numberBetween(1000, 9999),
             'supplier_id' => $supplier->id,
             'order_date' => now()->toDateString(),
             'expected_delivery_date' => now()->addDays(7)->toDateString(),
@@ -249,7 +248,6 @@ describe('Purchase Order Management', function () {
                 ->assertSessionHasErrors('supplier_id');
         });
 
-
     });
 
     // -----------------------------------------------------------------------
@@ -277,6 +275,24 @@ describe('Purchase Order Management', function () {
             expect($po->items)->toHaveCount(2);
             expect($po->supplier)->not->toBeNull();
             expect($po->location)->not->toBeNull();
+        });
+
+        test('purchase order show includes supplier contact details', function () {
+            $supplier = Supplier::factory()->create(['address' => 'Jl. Supplier 1']);
+            $supplier->partner->update(['phone_number' => '0812-0000-1111', 'email' => 'sales@supplier.test']);
+            $setup = createPurchaseOrderWithItems(supplier: $supplier, itemCount: 1);
+            asAdmin()->post(route('purchase-orders.store'), $setup['poPayload']);
+
+            $po = PurchaseOrder::where('po_number', $setup['poPayload']['po_number'])->first();
+
+            asAdmin()
+                ->get(route('purchase-orders.show', $po))
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('PurchaseOrders/Show')
+                    ->where('purchaseOrder.supplier.address', 'Jl. Supplier 1')
+                    ->where('purchaseOrder.supplier.partner.phone_number', '0812-0000-1111')
+                    ->where('purchaseOrder.supplier.partner.email', 'sales@supplier.test')
+                );
         });
     });
 
@@ -495,7 +511,7 @@ describe('Purchase Order Management', function () {
             $po = PurchaseOrder::where('po_number', $setup['poPayload']['po_number'])->first();
 
             expect($po->receiveOrders)->toBeEmpty();
-            expect($po->receiveOrders())->toBeInstanceOf(\Illuminate\Database\Eloquent\Relations\HasMany::class);
+            expect($po->receiveOrders())->toBeInstanceOf(HasMany::class);
         });
 
         test('purchase order item belongs to a product', function () {
@@ -676,7 +692,95 @@ describe('Receiving Purchase Orders', function () {
     // (Note: route must be registered; tests are marked ->todo() if route is missing)
     // -----------------------------------------------------------------------
     describe('receiveStore endpoint', function () {
-       test('full receive updates PO status to received', function () {
+        /**
+         * Builds a valid receive payload for the given lines of product id and quantity.
+         *
+         * @param  array<int, array{0: int, 1: int}>  $lines
+         * @return array<string, mixed>
+         */
+        function receivePayload(PurchaseOrder $po, array $lines): array
+        {
+            $locationId = Location::factory()->create()->id;
+
+            return [
+                'purchase_order_id' => $po->id,
+                'receive_order_number' => 'RCV-'.fake()->unique()->numberBetween(10000, 99999),
+                'receive_date' => now()->toDateString(),
+                'items' => array_map(fn (array $line) => [
+                    'product_id' => $line[0],
+                    'quantity_received' => $line[1],
+                    'location_id' => $locationId,
+                ], $lines),
+            ];
+        }
+
+        test('rejects receiving more than the outstanding quantity', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $poItem = $po->items->first();
+            $earlierReceipt = ReceiveOrder::create([
+                'purchase_order_id' => $po->id,
+                'receive_number' => 'RCV-EARLIER',
+                'receive_date' => now()->toDateString(),
+            ]);
+            ReceiveOrderItem::create([
+                'receive_order_id' => $earlierReceipt->id,
+                'purchase_order_item_id' => $poItem->id,
+                'quantity_received' => 30,
+            ]);
+
+            asAdmin()
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 21]]))
+                ->assertSessionHasErrors(['items.0.quantity_received' => 'Only 20 left to receive for this item (ordered 50, already received 30).']);
+
+            expect(ReceiveOrder::where('purchase_order_id', $po->id)->count())->toBe(1);
+        });
+
+        test('accepts receiving exactly the outstanding quantity', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $poItem = $po->items->first();
+
+            asAdmin()
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 50]]))
+                ->assertSessionHasNoErrors();
+
+            expect($poItem->fresh()->quantity_received)->toBe(50);
+        });
+
+        test('rejects a receipt that a concurrent receipt pushes past the ordered quantity', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $poItem = $po->items->first();
+
+            app()->afterResolving(ReceiveOrderStoreRequest::class, function () use ($po, $poItem) {
+                $concurrentReceipt = ReceiveOrder::create([
+                    'purchase_order_id' => $po->id,
+                    'receive_number' => 'RCV-CONCURRENT',
+                    'receive_date' => now()->toDateString(),
+                ]);
+                ReceiveOrderItem::create([
+                    'receive_order_id' => $concurrentReceipt->id,
+                    'purchase_order_item_id' => $poItem->id,
+                    'quantity_received' => 40,
+                ]);
+            });
+
+            asAdmin()
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 50]]))
+                ->assertSessionHasErrors(['items.0.quantity_received' => 'Only 10 left to receive for this item (ordered 50, already received 40).']);
+
+            expect(ReceiveOrder::where('purchase_order_id', $po->id)->pluck('receive_number')->all())->toBe(['RCV-CONCURRENT']);
+        });
+
+        test('counts repeated lines for the same product together', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $productId = $po->items->first()->product_id;
+
+            asAdmin()
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$productId, 30], [$productId, 30]]))
+                ->assertSessionHasErrors('items.1.quantity_received')
+                ->assertSessionDoesntHaveErrors('items.0.quantity_received');
+        });
+
+        test('full receive updates PO status to received', function () {
             $data = createPersistedPO(itemCount: 2, qty: 50);
             $po = $data['po'];
 

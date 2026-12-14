@@ -1,25 +1,13 @@
 import { Stock } from '@/types/resources';
-import { Link, router } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { ColumnDef } from '@tanstack/react-table';
 import { DataTableColumnHeader } from '../data-table-column-header';
 import { ActionDropdown } from './action-dropdown';
-import { DataTableViewOptions } from '../data-table-view-options';
 
-const handleCreateOperation = (id: number, operation_type: any) => {
-    return function () {
-        router.get(
-            route('operations.create'),
-            {
-                stock_id: id,
-                operation_type: operation_type,
-            },
-            {
-                preserveState: true,
-                preserveScroll: true,
-            },
-        );
-    };
-};
+/**
+ * Keeps clicks and key presses on links inside a row from also triggering the row's own navigation.
+ */
+const stopRowEvent = (event: React.SyntheticEvent) => event.stopPropagation();
 
 const statusConfig = {
     available: {
@@ -124,8 +112,15 @@ export const columns: ColumnDef<Stock>[] = [
         accessorFn: (row) => row.location?.name,
         header: 'Lokasi',
         cell: ({ row }) => {
-            const location = row.original?.location?.name ?? '-';
-            return <Link href={`/location/${row.original?.location?.id}`}>{location}</Link>;
+            const location = row.original?.location;
+            if (!location?.id) {
+                return '-';
+            }
+            return (
+                <Link href={route('location.show', location.id)} onDoubleClick={stopRowEvent} onKeyDown={stopRowEvent} className="hover:underline">
+                    {location.name}
+                </Link>
+            );
         },
         meta: {
             filterVariant: 'select',
@@ -137,8 +132,15 @@ export const columns: ColumnDef<Stock>[] = [
         accessorFn: (row) => row.location?.warehouse?.name, // for filtering and sorting
         header: 'Gudang',
         cell: ({ row }) => {
-            const warehouse = row.original?.location?.warehouse?.name ?? '-';
-            return <Link href={`/warehouse/${row.original?.location?.warehouse?.id}`}>{warehouse}</Link>;
+            const warehouse = row.original?.location?.warehouse;
+            if (!warehouse?.id) {
+                return '-';
+            }
+            return (
+                <Link href={route('warehouse.show', warehouse.id)} onDoubleClick={stopRowEvent} onKeyDown={stopRowEvent} className="hover:underline">
+                    {warehouse.name}
+                </Link>
+            );
         },
         meta: {
             filterVariant: 'select',

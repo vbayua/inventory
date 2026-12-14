@@ -80,15 +80,9 @@ export default function Create({ suppliers }: { suppliers: Supplier[] }) {
 
     const createPOHandler: SubmitEventHandler<HTMLFormElement> = (e) => {
         e.preventDefault();
-        // Handle form submission logic here
-        console.info('Form submitted with data:', data);
-
         post(route('purchase-orders.store'), {
             onSuccess: () => {
                 reset();
-            },
-            onError: (error) => {
-                // console.error('Failed to create purchase order:', error);
             },
         });
     };
@@ -220,7 +214,9 @@ export default function Create({ suppliers }: { suppliers: Supplier[] }) {
                                     <Calendar
                                         mode="single"
                                         captionLayout="dropdown"
-                                        endMonth={new Date()}
+                                        startMonth={data.order_date ? new Date(data.order_date) : new Date()}
+                                        endMonth={new Date(new Date().getFullYear() + 2, 11)}
+                                        disabled={data.order_date ? { before: new Date(data.order_date) } : undefined}
                                         selected={data.expected_date ? new Date(data.expected_date) : undefined}
                                         onSelect={(date) => {
                                             if (date) {

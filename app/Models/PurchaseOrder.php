@@ -17,7 +17,7 @@ class PurchaseOrder extends Model
         'expected_delivery_date',
         'status',
         'notes',
-        'user_id'
+        'user_id',
     ];
 
     public function supplier()
@@ -38,5 +38,42 @@ class PurchaseOrder extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Find the requested receive lines that would take a purchase order line past its ordered quantity.
+     * Repeated lines for the same product count together. Products not on this order are ignored.
+     *
+     * @param  array<int, array{product_id: int|string, quantity_received: int|string}>  $items
+     * @return array<string, string> Error messages keyed by `items.{index}.quantity_received`.
+     */
+    public function overReceivedLines(array $items): array
+    {
+        $purchaseOrderItems = $this->items()
+            ->withSum('receiveOrderItems as already_received', 'quantity_received')
+            ->get()
+            ->keyBy('product_id');
+
+        $requestedByProduct = [];
+        $errors = [];
+
+        foreach ($items as $index => $item) {
+            $purchaseOrderItem = $purchaseOrderItems->get($item['product_id']);
+
+            if (! $purchaseOrderItem) {
+                continue;
+            }
+
+            $productId = $purchaseOrderItem->product_id;
+            $requestedByProduct[$productId] = ($requestedByProduct[$productId] ?? 0) + (int) $item['quantity_received'];
+            $alreadyReceived = (int) $purchaseOrderItem->already_received;
+            $outstanding = max(0, $purchaseOrderItem->quantity - $alreadyReceived);
+
+            if ($requestedByProduct[$productId] > $outstanding) {
+                $errors["items.{$index}.quantity_received"] = "Only {$outstanding} left to receive for this item (ordered {$purchaseOrderItem->quantity}, already received {$alreadyReceived}).";
+            }
+        }
+
+        return $errors;
     }
 }

@@ -69,7 +69,7 @@ class StockController extends Controller
      */
     public function show(Stock $stock)
     {
-        $operationsData = Operation::with([
+        $operations = Inertia::defer(fn () => Operation::with([
             'product:id,name,sku,product_type_id',
             'product.productType:id,name,type_code',
             'location:id,name,warehouse_id',
@@ -83,10 +83,7 @@ class StockController extends Controller
             ->where('location_id', $stock->location_id)
             ->where('batch_id', $stock->batch_id)
             ->latest()
-            ->get();
-        $operations = Inertia::optional(fn () => $operationsData);
-
-        // dd($operations);
+            ->get());
 
         return Inertia('Stocks/Show', [
             'stock' => $stock->load([

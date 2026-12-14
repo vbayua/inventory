@@ -65,7 +65,6 @@ interface Props {
 
 export default function Show({ inspection, availableChecklists, batch }: Props) {
     breadcrumbs[2].href = `/qc/inspections/${inspection.id}`;
-    // console.log(availableChecklists);
     const product = inspection.receive_order_item?.product ?? inspection.receive_order_item?.purchase_order_item?.product;
 
     const statusCfg = statusConfig[inspection.status] ?? {
@@ -202,9 +201,8 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
             },
             {
                 onSuccess: () => {},
-                onError: (error) => {
+                onError: () => {
                     toast.error('Failed to submit inspection.');
-                    console.log(error);
                     setSubmitProcessing(false);
                 },
                 onFinish: () => setSubmitProcessing(false),
@@ -247,9 +245,8 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
             },
             {
                 onSuccess: () => {},
-                onError: (error) => {
+                onError: () => {
                     toast.error('Failed to approve inspection.');
-                    console.log(error);
                     setSubmitProcessing(false);
                 },
                 onFinish: () => setSubmitProcessing(false),
@@ -834,14 +831,9 @@ export default function Show({ inspection, availableChecklists, batch }: Props) 
                                             </div>
                                             <div className="grid grid-cols-1 justify-items-end gap-4">
                                                 <Separator decorative={true} />
-                                                <div className="grid grid-cols-2 gap-4">
-                                                    <Button variant="default" onClick={() => setApproveDialogOpen(true)} disabled={submitProcessing}>
-                                                        Approve QC Result
-                                                    </Button>
-                                                    <Button variant="destructive" disabled={submitProcessing}>
-                                                        Reject QC Result
-                                                    </Button>
-                                                </div>
+                                                <Button variant="default" onClick={() => setApproveDialogOpen(true)} disabled={submitProcessing}>
+                                                    Approve QC Result
+                                                </Button>
                                             </div>
                                         </div>
                                         <Dialog open={approveDialogOpen} onOpenChange={setApproveDialogOpen}>

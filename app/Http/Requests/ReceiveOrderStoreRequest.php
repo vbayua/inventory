@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\PurchaseOrder;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class ReceiveOrderStoreRequest extends FormRequest
 {
@@ -36,6 +38,35 @@ class ReceiveOrderStoreRequest extends FormRequest
             'items.*.batch_id' => 'nullable|exists:batches,id',
             'items.*.notes' => 'nullable|string',
         ];
+    }
+
+    /**
+     * Get the "after" validation callables for the request.
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            fn (Validator $validator) => $this->validateQuantitiesWithinOutstanding($validator),
+        ];
+    }
+
+    /**
+     * Reject any line that would take the purchase order past its ordered quantity.
+     * The controller repeats this check under a row lock to cover concurrent receipts.
+     */
+    private function validateQuantitiesWithinOutstanding(Validator $validator): void
+    {
+        $purchaseOrder = $this->route('purchase_order');
+
+        if (! $purchaseOrder instanceof PurchaseOrder || $validator->errors()->isNotEmpty()) {
+            return;
+        }
+
+        foreach ($purchaseOrder->overReceivedLines($this->input('items', [])) as $field => $message) {
+            $validator->errors()->add($field, $message);
+        }
     }
 
     public function messages(): array

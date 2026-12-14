@@ -1,22 +1,22 @@
 import ContainerLayout from '@/components/container-layout';
 import InputError from '@/components/input-error';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Field, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import SelectCommand from '@/components/ui/select-command';
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { BreadcrumbItem } from '@/types';
-import { Batch, Location, PurchaseOrder, PurchaseOrderItem } from '@/types/resources';
+import { Location, PurchaseOrder, PurchaseOrderItem } from '@/types/resources';
 import { Head, Link, useForm } from '@inertiajs/react';
+import { format } from 'date-fns';
 import { ArrowLeft, ChevronDownIcon } from 'lucide-react';
-import { SubmitEventHandler, useEffect, useRef, useState } from 'react';
+import { SubmitEventHandler, useEffect, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     {
@@ -29,13 +29,19 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-export default function Receive({ purchaseOrder, locations, batches, receiveAll }: { purchaseOrder: PurchaseOrder; locations: Location[]; batches: Batch[]; receiveAll: boolean }) {
+const outstandingQuantity = (item: PurchaseOrderItem): number => Math.max(0, item.quantity - (item.quantity_received ?? 0));
+
+const isFullyReceived = (item: PurchaseOrderItem): boolean => outstandingQuantity(item) === 0;
+
+const withOutstandingQuantity = (item: PurchaseOrderItem): PurchaseOrderItem => ({ ...item, quantity_received: outstandingQuantity(item) });
+
+export default function Receive({ purchaseOrder, locations, receiveAll }: { purchaseOrder: PurchaseOrder; locations: Location[]; receiveAll: boolean }) {
     breadcrumbs[1].href = `/purchase-orders/${purchaseOrder.id}/receive`;
     const { data, setData, post, processing, errors } = useForm({
         purchase_order_id: purchaseOrder.id,
         receive_order_number: '',
         reference_number: '',
-        receive_date: '',
+        receive_date: format(new Date(), 'yyyy-MM-dd'),
         items: [] as PurchaseOrderItem[],
         notes: '',
     });
@@ -45,28 +51,19 @@ export default function Receive({ purchaseOrder, locations, batches, receiveAll 
     const receiveItemsHandler: SubmitEventHandler = (e) => {
         e.preventDefault();
 
-        post(route('purchase-orders.process-receive', purchaseOrder.id), {
-            onSuccess: () => {
-                console.log('Items received successfully');
-            },
-            onError: (errors) => {
-                console.log('Error receiving items:', errors);
-            },
-        });
+        post(route('purchase-orders.process-receive', purchaseOrder.id));
     };
+
+    const receivableItems = (purchaseOrder.items ?? []).filter((item) => !isFullyReceived(item));
 
     useEffect(() => {
         if (receiveAll) {
-            const poItems = purchaseOrder.items?.map((item) => {
-                return { ...item, quantity_received: (item.quantity - item.quantity_received) }
-            })
-            setData('items', poItems || []);
+            setData('items', (purchaseOrder.items ?? []).filter((item) => !isFullyReceived(item)).map(withOutstandingQuantity));
         }
     }, [receiveAll, purchaseOrder.items, setData]);
 
     const addItem = (item: PurchaseOrderItem) => {
-        const newItem = { ...item, quantity_received: 0 };
-        setData('items', [...data.items, newItem]);
+        setData('items', [...data.items, withOutstandingQuantity(item)]);
     }
 
     const removeItem = (item: PurchaseOrderItem) => {
@@ -79,14 +76,16 @@ export default function Receive({ purchaseOrder, locations, batches, receiveAll 
     }
 
     const addAllItems = (items: PurchaseOrderItem[]) => {
-        setData('items', items);
+        setData('items', items.map(withOutstandingQuantity));
     }
 
+    const allReceivableSelected = receivableItems.length > 0 && data.items.length === receivableItems.length;
+
     const toggleAllCheckbox = () => {
-        if (data.items.length === (purchaseOrder.items?.length ?? 0) && data.items.length > 0) {
+        if (allReceivableSelected) {
             clearSelectedItems();
         } else {
-            addAllItems(purchaseOrder.items ?? []);
+            addAllItems(receivableItems);
         }
     }
 
@@ -98,22 +97,8 @@ export default function Receive({ purchaseOrder, locations, batches, receiveAll 
         }
     }
 
-    const handleQuantityChange = (itemId: number, quantity: number = 0) => {
-        const updatedItems = data.items.map(item => {
-            if (item.id === itemId) {
-                return { ...item, quantity_received: quantity };
-            }
-            return item;
-        });
-        setData('items', updatedItems);
-    }
-
-    const inputRefs = useRef([]);
-
     const [openLocationIndex, setOpenLocationIndex] = useState<number | null>(null);
-    const [batchPopoverOpen, setBatchPopoverOpen] = useState(false);
     const [receiveDatePopoverOpen, setReceiveDatePopoverOpen] = useState(false);
-    const [openDialogIndex, setOpenDialogIndex] = useState<number | null>(null);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -168,18 +153,18 @@ export default function Receive({ purchaseOrder, locations, batches, receiveAll 
                                     <Popover open={receiveDatePopoverOpen} onOpenChange={setReceiveDatePopoverOpen} defaultOpen={false}>
                                         <PopoverTrigger asChild>
                                             <Button variant="outline" className="w-full justify-between">
-                                                {data.receive_date ? new Date(data.receive_date).toLocaleDateString() : 'Select receive date'}
+                                                {data.receive_date ? format(new Date(`${data.receive_date}T00:00:00`), 'dd MMM yyyy') : 'Select receive date'}
                                             </Button>
                                         </PopoverTrigger>
                                         <PopoverContent className="w-auto p-0">
                                             <Calendar
                                                 mode="single"
-                                                selected={data.receive_date ? new Date(data.receive_date) : undefined}
+                                                selected={data.receive_date ? new Date(`${data.receive_date}T00:00:00`) : undefined}
                                                 onSelect={(date) => {
-                                                    setData('receive_date', date?.toISOString() || '');
+                                                    setData('receive_date', date ? format(date, 'yyyy-MM-dd') : '');
                                                     setReceiveDatePopoverOpen(false);
                                                 }}
-                                                disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                                                disabled={{ after: new Date() }}
                                                 autoFocus
                                             />
                                         </PopoverContent>
@@ -191,7 +176,14 @@ export default function Receive({ purchaseOrder, locations, batches, receiveAll 
                                     <Table>
                                         <TableHeader>
                                             <TableRow>
-                                                <TableHead><Checkbox className="border-blue-100"  onCheckedChange={toggleAllCheckbox} /></TableHead>
+                                                <TableHead>
+                                                    <Checkbox
+                                                        className="border-blue-100"
+                                                        checked={allReceivableSelected}
+                                                        disabled={receivableItems.length === 0}
+                                                        onCheckedChange={toggleAllCheckbox}
+                                                    />
+                                                </TableHead>
                                                 <TableHead>Product</TableHead>
                                                 <TableHead className="text-center">Order Quantity</TableHead>
                                                 <TableHead className="text-center">Receive Quantity</TableHead>
@@ -200,18 +192,25 @@ export default function Receive({ purchaseOrder, locations, batches, receiveAll 
                                         </TableHeader>
                                         <TableBody>
                                             {purchaseOrder.items?.map((item, index) => (
-                                            <TableRow key={item.id} className={item.quantity_received === item.quantity ? 'bg-green-600' : ''}>
-                                                    <TableCell><Checkbox className="border border-blue-100" checked={data.items.some(i => i.id === item.id)} onCheckedChange={(checked) => {
+                                            <TableRow key={item.id} className={isFullyReceived(item) ? 'text-muted-foreground bg-muted/50' : ''}>
+                                                    <TableCell><Checkbox className="border border-blue-100" checked={data.items.some(i => i.id === item.id)} disabled={isFullyReceived(item)} onCheckedChange={(checked) => {
                                                         toggleSelectedItem(item, checked)
                                                 }} /></TableCell>
-                                                <TableCell className="text-xl">{item.product?.name}</TableCell>
+                                                <TableCell className="text-xl">
+                                                    {item.product?.name}
+                                                    {isFullyReceived(item) && (
+                                                        <Badge variant="secondary" className="ml-2 bg-green-100 text-green-800">
+                                                            Fully received
+                                                        </Badge>
+                                                    )}
+                                                </TableCell>
                                                 <TableCell className="text-xl text-center">{item.quantity}</TableCell>
                                                 <TableCell className="flex justify-center">
                                                     {data.items.some(i => i.id === item.id) ?
                                                         <Input
                                                             type="number"
-                                                            min={0}
-                                                            max={item.quantity}
+                                                            min={1}
+                                                            max={outstandingQuantity(item)}
                                                             value={data.items.find(i => i.id === item.id)?.quantity_received ?? 0}
                                                             className="max-w-24 text-xl text-center p-2"
                                                             onChange={(e) => {
@@ -223,7 +222,7 @@ export default function Receive({ purchaseOrder, locations, batches, receiveAll 
                                                             }} />
                                                             : <span className="text-xl">{item.quantity_received ?? 0}</span>}
 
-                                                    <InputError message={errors[`items.${index}.quantity_received`]} />
+                                                    <InputError message={errors[`items.${data.items.findIndex((i) => i.id === item.id)}.quantity_received`]} />
                                                 </TableCell>
                                                     <TableCell>
                                                         {data.items.find(i => i.id === item.id)

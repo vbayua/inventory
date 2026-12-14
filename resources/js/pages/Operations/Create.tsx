@@ -1,4 +1,3 @@
-import ContainerLayout from '@/components/container-layout';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -19,9 +18,7 @@ import { ButtonGroup } from '@/components/ui/button-group';
 import useOperationForm from '@/hooks/use-operation-form';
 import { toast } from 'sonner';
 import InboundSection from './page-components/Create/InboundSection';
-import OperationTypeSelect from './page-components/Create/OperationTypeSelect';
 import OutboundSection from './page-components/Create/OutboundSection';
-import ProductSelectDialog from './page-components/Create/ProductSelectDialog';
 import TransferSection from './page-components/Create/TransferSection';
 import ContainerFormLayout from '@/components/container-form-layout';
 import ReturnSection from './page-components/Create/ReturnSection';
@@ -51,7 +48,6 @@ type OperationProps = {
     units?: Unit[];
     stockQuery?: Stock;
     operationType?: OperationType;
-    requests?: any;
 }
 
 export default function Create({
@@ -100,7 +96,6 @@ export default function Create({
                 form.reset();
             },
             onError: (errors) => {
-                console.error(errors);
                 for (const field in errors) {
                     toast.error(errors[field]);
                 }
@@ -365,7 +360,7 @@ export default function Create({
                             />
                         </div>
                     <div className="flex justify-center w-full">
-                        <Button variant="default" type="submit" className="w-full sm:w-auto">
+                        <Button variant="default" type="submit" className="w-full sm:w-auto" disabled={form.processing}>
                             Buat Operasi Stok
                         </Button>
                     </div>

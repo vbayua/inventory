@@ -1,5 +1,4 @@
 import ContainerLayout from '@/components/container-layout';
-import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -52,19 +51,6 @@ const badge = (status: keyof typeof statusConfig) => {
 
 export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: PurchaseOrder; receiveOrders: ReceiveOrder[] }) {
     breadcrumbs[1].href = `/purchase-orders/${purchaseOrder.id}`;
-    const formatRelativeTime = (dateString: string) => {
-        const date = new Date(dateString);
-        const now = new Date();
-        const diffMs = now.getTime() - date.getTime();
-        const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-        const diffDays = Math.floor(diffHours / 24);
-
-        if (diffHours < 1) return 'Just now';
-        if (diffHours < 24) return `${diffHours}h ago`;
-        if (diffDays < 7) return `${diffDays}d ago`;
-        return `${diffDays}d ago`;
-    };
-    console.log(receiveOrders)
     const [purchaseOrderNotes, setPurchaseOrderNotes] = useState(purchaseOrder.notes ?? '');
 
     const [editNoteOpen, setEditNoteOpen] = useState(false);
@@ -114,7 +100,6 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                 },
                 onError: (errors) => {
                     toast.error(errors.message);
-                    console.log(errors);
                 },
             },
         );
@@ -302,7 +287,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                         <PhoneCall className="mr-2 inline-block h-4 w-4" />
                                         <div>
                                             <p className="text-muted-foreground text-sm">Phone Number</p>
-                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.partner?.phone_number || '-'}</p>
+                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.phone_number || purchaseOrder.supplier?.partner?.phone_number || '-'}</p>
                                         </div>
                                     </div>
 
@@ -310,7 +295,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                         <Mail className="mr-2 inline-block h-4 w-4" />
                                         <div>
                                             <p className="text-muted-foreground text-sm">Email</p>
-                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.partner?.email || '-'}</p>
+                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.email || purchaseOrder.supplier?.partner?.email || '-'}</p>
                                         </div>
                                     </div>
 
@@ -318,7 +303,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                         <MapPin className="mr-2 inline-block h-4 w-4" />
                                         <div>
                                             <p className="text-muted-foreground text-sm">Address</p>
-                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.address || '-'}</p>
+                                            <p className="text-lg font-medium">{purchaseOrder.supplier?.address || purchaseOrder.supplier?.partner?.address || '-'}</p>
                                         </div>
                                     </div>
                                 </div>

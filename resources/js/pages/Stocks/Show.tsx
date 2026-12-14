@@ -25,11 +25,22 @@ import { type BreadcrumbItem } from '@/types';
 import { Operation, Stock } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowDown, ArrowDownUp, ArrowLeft, ArrowUp, Download, Edit2, LogIn } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 
 type OperationType = 'outbound' | 'inbound' | 'adjustment' | 'transfer' | 'return';
 
-export default function Show({ stock, operations }: { stock: Stock; operations: Operation[] }) {
+function OperationsSkeleton() {
+    return (
+        <div className="space-y-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+                <div key={index} className="bg-muted h-14 animate-pulse rounded-md" />
+            ))}
+        </div>
+    );
+}
+
+export default function Show({ stock, operations }: { stock: Stock; operations?: Operation[] }) {
     const breadcrumbs: BreadcrumbItem[] = [
         {
             title: 'Stock Index',
@@ -42,18 +53,9 @@ export default function Show({ stock, operations }: { stock: Stock; operations: 
     ];
 
     const stockStatus = stock.status;
-    const [activeTab, setActiveTab] = useState<'overview' | 'log_history'>('overview');
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [showAdjustDialog, setShowAdjustDialog] = useState(false);
     const [minimumQuantity, setMinimumQuantity] = useState(stock?.batch?.minimum_quantity || 0);
-    const [hasLoadedOps, setHasLoadedOps] = useState(false);
-    useEffect(() => {
-        // Reload operations only once when Operations tab becomes active
-        if ((activeTab === 'overview' || activeTab === 'log_history') && !hasLoadedOps) {
-            router.reload({ only: ['operations'] });
-            setHasLoadedOps(true);
-        }
-    }, [activeTab, hasLoadedOps]);
     const handleMinimumQuantityUpdate = () => {
         router.put(
             route('stocks.update', stock.id),
@@ -64,13 +66,12 @@ export default function Show({ stock, operations }: { stock: Stock; operations: 
                 onSuccess: () => {
                     setShowEditDialog(false);
                 },
-                onError: (errors) => {
-                    console.log(errors);
+                onError: () => {
+                    toast.error('Failed to update minimum quantity.');
                 },
             },
         );
     };
-    // console.log(stock);
     const operationConfig = {
         inbound: {
             id: 'inbound',
@@ -164,7 +165,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations: 
         };
     };
 
-    const recentOperations = hasLoadedOps ? (operations ?? [])?.slice(0, 5) : [];
+    const recentOperations = (operations ?? []).slice(0, 5);
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`${stock?.batch?.batch_number} Stock`} />
@@ -301,13 +302,7 @@ export default function Show({ stock, operations }: { stock: Stock; operations: 
                     <div className="mb-4 flex items-center justify-between">
                         <h2 className="text-2xl font-bold">Operations</h2>
                     </div>
-                    <Tabs
-                        onValueChange={(value) => {
-                            // Activate tab; operations will lazy-load once when log_history becomes active
-                            setActiveTab(value as 'overview' | 'log_history');
-                        }}
-                        className="space-y-6"
-                    >
+                    <Tabs defaultValue="overview" className="space-y-6">
                         <TabsList>
                             <TabsTrigger value="overview">Overview</TabsTrigger>
                             <TabsTrigger value="log_history">Log Operasi Stok</TabsTrigger>
@@ -320,7 +315,9 @@ export default function Show({ stock, operations }: { stock: Stock; operations: 
                                         <Separator />
                                     </CardHeader>
                                     <CardContent>
-                                        {hasLoadedOps === false || recentOperations?.length === 0 ? (
+                                        {operations === undefined ? (
+                                            <OperationsSkeleton />
+                                        ) : recentOperations.length === 0 ? (
                                             <p className="text-muted-foreground">No recent operations found.</p>
                                         ) : (
                                             recentOperations?.map((operation) => {
@@ -411,7 +408,11 @@ export default function Show({ stock, operations }: { stock: Stock; operations: 
                                             </div>
                                             <div>
                                                 <p className="text-muted-foreground text-sm">Last Updated By</p>
-                                                <p className="font-medium">{(operations ?? [])[0]?.user?.name || 'N/A'}</p>
+                                                {operations === undefined ? (
+                                                    <div className="bg-muted h-5 w-24 animate-pulse rounded" />
+                                                ) : (
+                                                    <p className="font-medium">{operations[0]?.user?.name || 'N/A'}</p>
+                                                )}
                                             </div>
                                         </div>
                                     </CardContent>
@@ -419,11 +420,10 @@ export default function Show({ stock, operations }: { stock: Stock; operations: 
                             </div>
                         </TabsContent>
                         <TabsContent value="log_history">
-                            {/*<OperationHistoryTable operations={operations} />*/}
-                            {hasLoadedOps ? (
-                                <DataTable columns={columns} data={operations ?? []} clientSide={true} />
+                            {operations === undefined ? (
+                                <OperationsSkeleton />
                             ) : (
-                                <p className="text-muted-foreground">Loading operations...</p>
+                                <DataTable columns={columns} data={operations} clientSide={true} />
                             )}
                         </TabsContent>
                     </Tabs>
