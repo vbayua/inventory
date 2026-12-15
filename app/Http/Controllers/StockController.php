@@ -7,6 +7,8 @@ use App\Exports\StockCardLocationExport;
 use App\Exports\StockCardViewAllExport;
 use App\Exports\StockCardViewExport;
 use App\Exports\StockExport;
+use App\Exports\StockLinesExport;
+use App\Exports\StockProductsExport;
 use App\Http\Requests\StoreStockRequest;
 use App\Http\Requests\UpdateStockRequest;
 use App\Models\Operation;
@@ -49,6 +51,29 @@ class StockController extends Controller
             'total_items' => Inertia::defer(fn () => Stock::count(), group: 'stats'),
             'total_locations' => Inertia::defer(fn () => Stock::distinct('location_id')->count(), group: 'stats'),
         ]);
+    }
+
+    /**
+     * Download the stock list as a spreadsheet, per product or per batch and location, with the status filter of the list.
+     */
+    public function exportList(Request $request)
+    {
+        $this->authorize('viewAny', Stock::class);
+
+        $filters = $request->validate([
+            'group' => ['nullable', 'in:products,lines'],
+            'status' => ['nullable', 'in:available,low_stock,out_of_stock'],
+        ]);
+        $perProduct = ($filters['group'] ?? 'lines') === 'products';
+        $status = $filters['status'] ?? null;
+
+        $fileName = ($perProduct ? 'stok_per_produk_' : 'stok_per_batch_lokasi_').now()->format('Ymd_His').'.xlsx';
+
+        return Excel::download(
+            $perProduct ? new StockProductsExport($status) : new StockLinesExport($status),
+            $fileName,
+            \Maatwebsite\Excel\Excel::XLSX,
+        );
     }
 
     /**

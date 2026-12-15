@@ -45,6 +45,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::prefix('stocks')->group(function () {
         Route::get('/', [StockController::class, 'index'])->name('stocks.index');
+        Route::get('/export', [StockController::class, 'exportList'])->name('stocks.export-list');
         Route::get('/{stock}', [StockController::class, 'show'])->name('stocks.show');
         Route::get('/{stock}/export', [StockController::class, 'exportStockCardByLocation'])->name('stocks.export');
         Route::get('/{stock}/export/pdf', [StockController::class, 'exportPdf'])->name('stocks.export-pdf');

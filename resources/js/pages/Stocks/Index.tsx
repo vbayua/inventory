@@ -11,7 +11,7 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Stock } from '@/types/resources';
 import { Deferred, Head, Link, router } from '@inertiajs/react';
-import { History, PlusIcon } from 'lucide-react';
+import { Download, History, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -49,6 +49,12 @@ export default function Index({ stocks, available_stocks, low_stocks, out_of_sto
                     description="Stok per batch dan lokasi."
                     actions={
                         <>
+                            <Button variant="outline" asChild>
+                                <a href={route('stocks.export-list', { group: view, status: statusFilter ?? undefined })}>
+                                    <Download />
+                                    {view === 'products' ? 'Ekspor per produk' : 'Ekspor per batch & lokasi'}
+                                </a>
+                            </Button>
                             <Button variant="outline" asChild>
                                 <Link href={route('operations.index')}>
                                     <History />
