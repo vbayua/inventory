@@ -67,6 +67,7 @@ class RoleController extends Controller
     {
         $this->authorize('update', $role);
 
+        $role->loadCount('users');
         $permissions = Permission::get(['id', 'name', 'description']);
         $rolePermissions = $role->permissions()->select(['permissions.id', 'permissions.name', 'permissions.description'])->get();
 

@@ -102,6 +102,15 @@ test('forbids operators from opening role pages', function (string $routeName, b
     'edit permissions' => ['role.edit.permissions', true],
 ]);
 
+test('tells the permission page how many users have the role', function () {
+    $role = Role::factory()->create();
+    User::factory()->count(2)->create()->each(fn (User $user) => $user->roles()->attach($role));
+
+    asAdmin()
+        ->get(route('role.edit.permissions', $role))
+        ->assertInertia(fn (Assert $page) => $page->component('Roles/EditPermission')->where('role.users_count', 2));
+});
+
 test('lists the purchase order and QC approval permissions and lets an admin grant them', function () {
     $names = ['purchase_order.close', 'purchase_order.cancel', 'purchase_order.reopen', 'qc_inspection.approve'];
     $role = Role::factory()->create();
