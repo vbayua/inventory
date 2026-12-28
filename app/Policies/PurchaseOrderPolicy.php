@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Policies;
 
 use App\Models\PurchaseOrder;
@@ -32,6 +33,21 @@ class PurchaseOrderPolicy
     public function update(User $user, PurchaseOrder $purchaseOrder): bool
     {
         return $this->hasPermission($user, 'update');
+    }
+
+    public function close(User $user, PurchaseOrder $purchaseOrder): bool
+    {
+        return $this->hasPermission($user, 'close');
+    }
+
+    public function cancel(User $user, PurchaseOrder $purchaseOrder): bool
+    {
+        return $this->hasPermission($user, 'cancel');
+    }
+
+    public function reopen(User $user, PurchaseOrder $purchaseOrder): bool
+    {
+        return $this->hasPermission($user, 'reopen');
     }
 
     public function delete(User $user, PurchaseOrder $purchaseOrder): bool

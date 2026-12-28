@@ -101,3 +101,32 @@ test('forbids operators from opening role pages', function (string $routeName, b
     'edit' => ['role.edit', true],
     'edit permissions' => ['role.edit.permissions', true],
 ]);
+
+test('lists the purchase order and QC approval permissions and lets an admin grant them', function () {
+    $names = ['purchase_order.close', 'purchase_order.cancel', 'purchase_order.reopen', 'qc_inspection.approve'];
+    $role = Role::factory()->create();
+
+    asAdmin()
+        ->get(route('role.edit.permissions', $role))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('permissions', fn ($permissions) => collect($permissions)->pluck('name')->intersect($names)->count() === 4));
+
+    $this->put(route('role.update.permissions', $role), ['permissions' => Permission::whereIn('name', $names)->pluck('id')->all()])
+        ->assertSessionHas('success');
+
+    expect($role->permissions()->pluck('name')->all())->toEqualCanonicalizing($names);
+});
+
+test('the permission migration grants new permissions to roles that could already update', function () {
+    $names = ['purchase_order.close', 'purchase_order.cancel', 'purchase_order.reopen', 'qc_inspection.approve'];
+    Permission::whereIn('name', $names)->delete();
+    $buyer = Role::factory()->create();
+    $buyer->permissions()->attach(Permission::where('name', 'purchase_order.update')->value('id'));
+
+    (require glob(database_path('migrations/*_add_purchase_order_and_qc_approval_permissions.php'))[0])->up();
+
+    expect($buyer->permissions()->pluck('name')->all())
+        ->toEqualCanonicalizing(['purchase_order.update', 'purchase_order.close', 'purchase_order.cancel', 'purchase_order.reopen'])
+        ->and(Role::where('name', 'admin')->sole()->permissions()->whereIn('name', $names)->count())->toBe(4)
+        ->and(Role::where('name', 'operator')->sole()->permissions()->whereIn('name', $names)->exists())->toBeFalse();
+});

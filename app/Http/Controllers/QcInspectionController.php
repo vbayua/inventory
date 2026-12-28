@@ -70,13 +70,19 @@ class QcInspectionController extends Controller
                 ->get(['id', 'batch_number', 'product_id', 'batch_date', 'manufacture_date', 'expiry_date'])
             : collect();
 
-        $inspection->receiveOrder?->load('purchaseOrder:id,po_number');
+        $inspection->receiveOrder?->load('purchaseOrder:id,po_number,status');
+        $purchaseOrder = $inspection->receiveOrder?->purchaseOrder;
 
         return Inertia::render('Qc/Inspections/Show', [
             'inspection' => $inspection,
             'availableChecklists' => $availableChecklists,
             'batch' => $batches,
             'suggestedBatchNumber' => $this->suggestedBatchNumber($inspection),
+            'canApprove' => Auth::user()->can('approve', $inspection),
+            'canClosePurchaseOrder' => $inspection->approval?->status === 'approved'
+                && $purchaseOrder !== null
+                && Auth::user()->can('close', $purchaseOrder)
+                && $purchaseOrder->isReadyToClose(),
         ]);
     }
 
@@ -293,13 +299,10 @@ class QcInspectionController extends Controller
 
     public function approve(ApproveQcInspectionRequest $request, QcInspection $inspection)
     {
-        // dd($request, $inspection);
+        $this->authorize('approve', $inspection);
+
         if ($inspection->status !== 'pass' && $inspection->status !== 'partial_pass') {
             return redirect()->back()->with('error', 'Inspection must be in "pass" or "partial_pass" status to be approved.');
-        }
-
-        if ($inspection->status === 'approved') {
-            return redirect()->back()->with('error', 'Inspection already approved.');
         }
 
         $receiveOrderItem = $inspection->receiveOrderItem;
@@ -319,7 +322,14 @@ class QcInspectionController extends Controller
             'unit' => $unit,
         ]);
 
-        DB::transaction(function () use ($inspection, $stockData, $product, $request, $supplierId) {
+        $approved = DB::transaction(function () use ($inspection, $stockData, $product, $request, $supplierId): bool {
+            // Lock the inspection before checking, so a repeated request waits here and then sees
+            // the first approval instead of adding the stock again.
+            QcInspection::whereKey($inspection->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($inspection->approval()->where('status', 'approved')->exists()) {
+                return false;
+            }
 
             $operationService = app(StockOperationService::class);
 
@@ -361,9 +371,13 @@ class QcInspectionController extends Controller
                 'approved_by' => (int) $user->id,
                 'approved_at' => now(),
             ]);
+
+            return true;
         });
 
-        $this->attemptPurchaseOrderCompletion($inspection);
+        if (! $approved) {
+            return redirect()->back()->with('error', 'Inspection already approved.');
+        }
 
         return redirect()->back()->with('success', 'Inspection approved successfully.');
     }
@@ -474,57 +488,6 @@ class QcInspectionController extends Controller
                     ]);
             }
         }
-    }
-
-    /**
-     * After QC submission, try to mark the PO as 'completed'.
-     * Conditions:
-     *   1. All PO items are 'received' (quantity-wise fully delivered).
-     *   2. No QC inspections in pending/checking state.
-     *   3. No inspections with rejected quantities (status reject or partial_pass).
-     *   4. Inspection is validated by Admin
-     */
-    private function attemptPurchaseOrderCompletion(QcInspection $inspection): void
-    {
-        $inspection->loadMissing('receiveOrder.purchaseOrder.items');
-        $purchaseOrder = $inspection->receiveOrder?->purchaseOrder;
-
-        if (! $purchaseOrder) {
-            return;
-        }
-
-        // Condition 1: all PO items quantity-received
-        $allItemsReceived = $purchaseOrder->items->every(
-            fn ($i) => $i->status === 'received'
-        );
-
-        if (! $allItemsReceived) {
-            return;
-        }
-
-        // Condition 2: no pending / checking inspections for this PO
-        $hasUnresolved = QcInspection::whereHas('receiveOrder', function ($q) use ($purchaseOrder) {
-            $q->where('purchase_order_id', $purchaseOrder->id);
-        })->whereIn('status', ['pending', 'checking'])->exists();
-
-        if ($hasUnresolved) {
-            return;
-        }
-
-        if ($inspection->approval->status !== 'approved') {
-            return;
-        }
-
-        // // Condition 3: no rejected inspections
-        // $hasRejections = QcInspection::whereHas('receiveOrder', function ($q) use ($purchaseOrder) {
-        //     $q->where('purchase_order_id', $purchaseOrder->id);
-        // })->whereIn('status', ['reject', 'partial_pass'])->exists();
-
-        // if ($hasRejections) return;
-
-        // Condition 4: Inspection is validated
-
-        $purchaseOrder->update(['status' => 'completed']);
     }
 
     /**

@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\Permission;
 use App\Models\Product;
+use App\Models\Role;
 use App\Models\Supplier;
 use App\Models\User;
 use Tests\TestCase;
@@ -26,6 +28,21 @@ function asNoRole(): TestCase
     return test()->actingAs($user);
 }
 
+/**
+ * Acts as a user whose only role holds exactly the given permissions.
+ *
+ * @param  list<string>  $permissions
+ */
+function asRoleWith(array $permissions): TestCase
+{
+    $role = Role::factory()->create();
+    $role->permissions()->attach(Permission::whereIn('name', $permissions)->pluck('id'));
+    $user = User::factory()->create();
+    $user->assignRole($role->name);
+
+    return test()->actingAs($user);
+}
+
 function withSession(array $data): TestCase
 {
     return test()->withSession($data);
@@ -33,7 +50,7 @@ function withSession(array $data): TestCase
 
 function productWithSupplier(?array $attributes = []): Product
 {
-    if (!isset($attributes['product_type_id'])) {
+    if (! isset($attributes['product_type_id'])) {
         $attributes['product_type_id'] = rand(1, 4);
     }
     $skuPrefix = match ($attributes['product_type_id'] ?? null) {
@@ -56,5 +73,6 @@ function productWithSupplier(?array $attributes = []): Product
         'created_at' => now(),
         'updated_at' => now(),
     ]);
+
     return $product;
 }

@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { formatDate, formatDateTime, formatQuantity } from '@/lib/format';
+import { putStatusChange } from '@/lib/put-status-change';
 import { BreadcrumbItem } from '@/types';
 import { Batch, QcChecklist, QcInspection } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
@@ -44,11 +45,14 @@ interface Props {
     batch: Batch[];
     /** The number a new batch would get if approved today; null once approval is no longer possible. */
     suggestedBatchNumber: string | null;
+    canApprove: boolean;
+    /** True once this inspection is approved and its purchase order has nothing left to receive or inspect. */
+    canClosePurchaseOrder: boolean;
 }
 
 const NEW_BATCH = 'new';
 
-export default function Show({ inspection, availableChecklists, batch, suggestedBatchNumber }: Props) {
+export default function Show({ inspection, availableChecklists, batch, suggestedBatchNumber, canApprove }: Props) {
     breadcrumbs[2].href = `/qc/inspections/${inspection.id}`;
     const product = inspection.receive_order_item?.product ?? inspection.receive_order_item?.purchase_order_item?.product;
 
@@ -186,6 +190,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
     };
 
     const [approveDialogOpen, setApproveDialogOpen] = useState(false);
+    const [closePurchaseOrderOpen, setClosePurchaseOrderOpen] = useState(false);
     const [selectedBatchId, setSelectedBatchId] = useState<string>(NEW_BATCH);
     const [manufactureDate, setManufactureDate] = useState('');
     const [expiryDate, setExpiryDate] = useState('');
@@ -208,8 +213,9 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                     approval_notes: approvalNotes.trim() !== '' ? approvalNotes : null,
                 },
                 {
-                    onSuccess: () => {
+                    onSuccess: (page) => {
                         setApproveErrors({});
+                        setClosePurchaseOrderOpen(page.props.canClosePurchaseOrder === true);
                         resolve();
                     },
                     onError: (errors) => {
@@ -240,6 +246,17 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                     }
                     description={product ? `${product.name} (${product.sku})` : undefined}
                 />
+                {inspection.receive_order?.purchase_order && (
+                    <ConfirmDialog
+                        open={closePurchaseOrderOpen}
+                        onOpenChange={setClosePurchaseOrderOpen}
+                        title={`Tutup PO ${inspection.receive_order.purchase_order.po_number}?`}
+                        description="Semua barang di PO ini sudah diterima. Tutup PO jika tidak ada barang lagi, atau biarkan terbuka jika masih ada barang yang akan datang."
+                        confirmLabel="Tutup PO"
+                        cancelLabel="Biarkan Terbuka"
+                        onConfirm={() => putStatusChange(route('purchase-orders.close', inspection.receive_order?.purchase_order_id))}
+                    />
+                )}
                 <div className="space-y-6">
                     <InspectionStepper inspection={inspection} />
                     <Card>
@@ -675,131 +692,135 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                                 </CardContent>
                             </Card>
 
-                            {(inspection.status === 'pass' || inspection.status === 'partial_pass') && inspection.approval?.status !== 'approved' && (
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle>Setujui dan Masukkan ke Stok</CardTitle>
-                                        <CardDescription>
-                                            {formatQuantity(quantityToStock, product?.unit)} masuk ke stok di{' '}
-                                            {inspection.receive_order_item?.location?.name ?? 'lokasi penerimaan'}.
-                                        </CardDescription>
-                                    </CardHeader>
-                                    <CardContent className="space-y-4">
-                                        <div className="grid gap-4 md:grid-cols-2">
-                                            <div className="space-y-2">
-                                                <Label htmlFor="batch_id">Batch</Label>
-                                                <Select value={selectedBatchId} onValueChange={setSelectedBatchId}>
-                                                    <SelectTrigger id="batch_id">
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value={NEW_BATCH}>
-                                                            Batch baru{suggestedBatchNumber ? ` (${suggestedBatchNumber})` : ''}
-                                                        </SelectItem>
-                                                        {batch.map((item) => (
-                                                            <SelectItem key={item.id} value={String(item.id)}>
-                                                                {item.batch_number}
-                                                                <span className="text-muted-foreground ml-1 text-xs">
-                                                                    {item.expiry_date
-                                                                        ? `kedaluwarsa ${formatDate(item.expiry_date)}`
-                                                                        : 'tanpa kedaluwarsa'}
-                                                                </span>
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
-                                                <p className="text-muted-foreground text-xs">
-                                                    {selectedBatch ? 'Jumlah lulus ditambahkan ke batch ini.' : 'No. batch diberikan saat disetujui.'}
-                                                </p>
-                                                <InputError message={approveErrors.batch_id} />
-                                            </div>
-                                            {!selectedBatch && (
-                                                <div className="space-y-2">
-                                                    <Label htmlFor="minimum_quantity">Stok Minimum</Label>
-                                                    <Input
-                                                        id="minimum_quantity"
-                                                        type="number"
-                                                        min={0}
-                                                        value={minimumQuantity}
-                                                        onChange={(e) => setMinimumQuantity(Math.max(0, parseInt(e.target.value) || 0))}
-                                                    />
-                                                    <InputError message={approveErrors.minimum_quantity} />
-                                                </div>
-                                            )}
-                                        </div>
-                                        {!selectedBatch && (
+                            {canApprove &&
+                                (inspection.status === 'pass' || inspection.status === 'partial_pass') &&
+                                inspection.approval?.status !== 'approved' && (
+                                    <Card>
+                                        <CardHeader>
+                                            <CardTitle>Setujui dan Masukkan ke Stok</CardTitle>
+                                            <CardDescription>
+                                                {formatQuantity(quantityToStock, product?.unit)} masuk ke stok di{' '}
+                                                {inspection.receive_order_item?.location?.name ?? 'lokasi penerimaan'}.
+                                            </CardDescription>
+                                        </CardHeader>
+                                        <CardContent className="space-y-4">
                                             <div className="grid gap-4 md:grid-cols-2">
                                                 <div className="space-y-2">
-                                                    <Label htmlFor="manufacture_date">Tanggal Produksi</Label>
-                                                    <Input
-                                                        id="manufacture_date"
-                                                        type="date"
-                                                        value={manufactureDate}
-                                                        max={format(new Date(), 'yyyy-MM-dd')}
-                                                        onChange={(e) => setManufactureDate(e.target.value)}
-                                                    />
-                                                    <InputError message={approveErrors.manufacture_date} />
-                                                </div>
-                                                <div className="space-y-2">
-                                                    <Label htmlFor="expiry_date">Tanggal Kedaluwarsa</Label>
-                                                    <Input
-                                                        id="expiry_date"
-                                                        type="date"
-                                                        value={expiryDate}
-                                                        min={manufactureDate || undefined}
-                                                        onChange={(e) => setExpiryDate(e.target.value)}
-                                                    />
+                                                    <Label htmlFor="batch_id">Batch</Label>
+                                                    <Select value={selectedBatchId} onValueChange={setSelectedBatchId}>
+                                                        <SelectTrigger id="batch_id">
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value={NEW_BATCH}>
+                                                                Batch baru{suggestedBatchNumber ? ` (${suggestedBatchNumber})` : ''}
+                                                            </SelectItem>
+                                                            {batch.map((item) => (
+                                                                <SelectItem key={item.id} value={String(item.id)}>
+                                                                    {item.batch_number}
+                                                                    <span className="text-muted-foreground ml-1 text-xs">
+                                                                        {item.expiry_date
+                                                                            ? `kedaluwarsa ${formatDate(item.expiry_date)}`
+                                                                            : 'tanpa kedaluwarsa'}
+                                                                    </span>
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
                                                     <p className="text-muted-foreground text-xs">
-                                                        Dipakai untuk mengambil stok yang paling dulu kedaluwarsa (FEFO). Jika kosong, dihitung dari
-                                                        tanggal produksi bila diisi.
+                                                        {selectedBatch
+                                                            ? 'Jumlah lulus ditambahkan ke batch ini.'
+                                                            : 'No. batch diberikan saat disetujui.'}
                                                     </p>
-                                                    <InputError message={approveErrors.expiry_date} />
+                                                    <InputError message={approveErrors.batch_id} />
                                                 </div>
+                                                {!selectedBatch && (
+                                                    <div className="space-y-2">
+                                                        <Label htmlFor="minimum_quantity">Stok Minimum</Label>
+                                                        <Input
+                                                            id="minimum_quantity"
+                                                            type="number"
+                                                            min={0}
+                                                            value={minimumQuantity}
+                                                            onChange={(e) => setMinimumQuantity(Math.max(0, parseInt(e.target.value) || 0))}
+                                                        />
+                                                        <InputError message={approveErrors.minimum_quantity} />
+                                                    </div>
+                                                )}
                                             </div>
-                                        )}
-                                        <div className="space-y-2">
-                                            <Label htmlFor="approval_notes">Catatan</Label>
-                                            <Textarea
-                                                id="approval_notes"
-                                                placeholder="Opsional"
-                                                value={approvalNotes}
-                                                onChange={(e) => setApprovalNotes(e.target.value)}
-                                            />
-                                            <InputError message={approveErrors.approval_notes} />
-                                        </div>
-                                        <div className="flex justify-end border-t pt-4">
-                                            <Button onClick={() => setApproveDialogOpen(true)} disabled={submitProcessing}>
-                                                Setujui Hasil QC
-                                            </Button>
-                                        </div>
-                                        <ConfirmDialog
-                                            open={approveDialogOpen}
-                                            onOpenChange={setApproveDialogOpen}
-                                            title="Setujui dan masukkan ke stok?"
-                                            description="Jumlah di bawah akan masuk ke stok. Tindakan ini tidak bisa dibatalkan."
-                                            confirmLabel="Setujui"
-                                            onConfirm={handleApprove}
-                                        >
-                                            <DetailList className="sm:grid-cols-2 lg:grid-cols-2">
-                                                <DetailField label="Produk">{product?.name}</DetailField>
-                                                <DetailField label="Jumlah">{formatQuantity(quantityToStock, product?.unit)}</DetailField>
-                                                <DetailField label="Lokasi">{inspection.receive_order_item?.location?.name}</DetailField>
-                                                <DetailField label="Batch">
-                                                    {selectedBatch?.batch_number ??
-                                                        `Batch baru${suggestedBatchNumber ? ` ${suggestedBatchNumber}` : ''}`}
-                                                </DetailField>
-                                                <DetailField label="Kedaluwarsa">
-                                                    {selectedBatch
-                                                        ? formatDate(selectedBatch.expiry_date)
-                                                        : expiryDate
-                                                          ? formatDate(expiryDate)
-                                                          : null}
-                                                </DetailField>
-                                            </DetailList>
-                                        </ConfirmDialog>
-                                    </CardContent>
-                                </Card>
-                            )}
+                                            {!selectedBatch && (
+                                                <div className="grid gap-4 md:grid-cols-2">
+                                                    <div className="space-y-2">
+                                                        <Label htmlFor="manufacture_date">Tanggal Produksi</Label>
+                                                        <Input
+                                                            id="manufacture_date"
+                                                            type="date"
+                                                            value={manufactureDate}
+                                                            max={format(new Date(), 'yyyy-MM-dd')}
+                                                            onChange={(e) => setManufactureDate(e.target.value)}
+                                                        />
+                                                        <InputError message={approveErrors.manufacture_date} />
+                                                    </div>
+                                                    <div className="space-y-2">
+                                                        <Label htmlFor="expiry_date">Tanggal Kedaluwarsa</Label>
+                                                        <Input
+                                                            id="expiry_date"
+                                                            type="date"
+                                                            value={expiryDate}
+                                                            min={manufactureDate || undefined}
+                                                            onChange={(e) => setExpiryDate(e.target.value)}
+                                                        />
+                                                        <p className="text-muted-foreground text-xs">
+                                                            Dipakai untuk mengambil stok yang paling dulu kedaluwarsa (FEFO). Jika kosong, dihitung
+                                                            dari tanggal produksi bila diisi.
+                                                        </p>
+                                                        <InputError message={approveErrors.expiry_date} />
+                                                    </div>
+                                                </div>
+                                            )}
+                                            <div className="space-y-2">
+                                                <Label htmlFor="approval_notes">Catatan</Label>
+                                                <Textarea
+                                                    id="approval_notes"
+                                                    placeholder="Opsional"
+                                                    value={approvalNotes}
+                                                    onChange={(e) => setApprovalNotes(e.target.value)}
+                                                />
+                                                <InputError message={approveErrors.approval_notes} />
+                                            </div>
+                                            <div className="flex justify-end border-t pt-4">
+                                                <Button onClick={() => setApproveDialogOpen(true)} disabled={submitProcessing}>
+                                                    Setujui Hasil QC
+                                                </Button>
+                                            </div>
+                                            <ConfirmDialog
+                                                open={approveDialogOpen}
+                                                onOpenChange={setApproveDialogOpen}
+                                                title="Setujui dan masukkan ke stok?"
+                                                description="Jumlah di bawah akan masuk ke stok. Tindakan ini tidak bisa dibatalkan."
+                                                confirmLabel="Setujui"
+                                                onConfirm={handleApprove}
+                                            >
+                                                <DetailList className="sm:grid-cols-2 lg:grid-cols-2">
+                                                    <DetailField label="Produk">{product?.name}</DetailField>
+                                                    <DetailField label="Jumlah">{formatQuantity(quantityToStock, product?.unit)}</DetailField>
+                                                    <DetailField label="Lokasi">{inspection.receive_order_item?.location?.name}</DetailField>
+                                                    <DetailField label="Batch">
+                                                        {selectedBatch?.batch_number ??
+                                                            `Batch baru${suggestedBatchNumber ? ` ${suggestedBatchNumber}` : ''}`}
+                                                    </DetailField>
+                                                    <DetailField label="Kedaluwarsa">
+                                                        {selectedBatch
+                                                            ? formatDate(selectedBatch.expiry_date)
+                                                            : expiryDate
+                                                              ? formatDate(expiryDate)
+                                                              : null}
+                                                    </DetailField>
+                                                </DetailList>
+                                            </ConfirmDialog>
+                                        </CardContent>
+                                    </Card>
+                                )}
 
                             {inspection.approval?.approved_by && (
                                 <Card>

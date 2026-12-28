@@ -80,6 +80,11 @@ class PurchaseOrderController extends Controller
         return Inertia::render('PurchaseOrders/Show', [
             'purchaseOrder' => $purchaseOrder,
             'receiveOrders' => $receiveOrders,
+            'can' => [
+                'close' => Auth::user()->can('close', $purchaseOrder),
+                'cancel' => Auth::user()->can('cancel', $purchaseOrder),
+                'reopen' => Auth::user()->can('reopen', $purchaseOrder),
+            ],
         ]);
     }
 
@@ -219,6 +224,8 @@ class PurchaseOrderController extends Controller
 
     public function closePurchaseOrder(PurchaseOrder $purchaseOrder): RedirectResponse
     {
+        $this->authorize('close', $purchaseOrder);
+
         $hasApprovedQcInspection = QcInspection::whereHas('receiveOrder', function ($query) use ($purchaseOrder) {
             $query->where('purchase_order_id', $purchaseOrder->id);
         })->whereHas('approval', function ($query) {
@@ -231,11 +238,28 @@ class PurchaseOrderController extends Controller
 
         $purchaseOrder->update(['status' => 'completed']);
 
-        return redirect()->route('purchase-orders.index')->with('success', 'Purchase order closed.');
+        return back()->with('success', 'Purchase order closed.');
+    }
+
+    public function reopenPurchaseOrder(PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        $this->authorize('reopen', $purchaseOrder);
+
+        if ($purchaseOrder->status !== 'completed') {
+            return back()->withErrors(['message' => 'Only a completed purchase order can be reopened.']);
+        }
+
+        $purchaseOrder->update([
+            'status' => $purchaseOrder->hasReceivedAllItems() ? 'received' : 'partially_received',
+        ]);
+
+        return back()->with('success', 'Purchase order reopened.');
     }
 
     public function cancelPurchaseOrder(PurchaseOrder $purchaseOrder): RedirectResponse
     {
+        $this->authorize('cancel', $purchaseOrder);
+
         $hasQcInspections = QcInspection::whereHas('receiveOrder', function ($query) use ($purchaseOrder) {
             $query->where('purchase_order_id', $purchaseOrder->id);
         })->exists();

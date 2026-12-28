@@ -18,10 +18,11 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDate, formatDateTime, formatQuantity } from '@/lib/format';
+import { putStatusChange } from '@/lib/put-status-change';
 import { BreadcrumbItem } from '@/types';
 import { PurchaseOrder, PurchaseOrderItem, ReceiveOrder } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
-import { CheckIcon, File, FilePenIcon, Mail, MapPin, MoreHorizontalIcon, PenIcon, PhoneCall, User } from 'lucide-react';
+import { CheckIcon, File, FilePenIcon, Mail, MapPin, MoreHorizontalIcon, PenIcon, PhoneCall, RotateCcwIcon, User } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -35,25 +36,6 @@ const breadcrumbs: BreadcrumbItem[] = [
         href: '',
     },
 ];
-
-/**
- * Sends a status change and settles once Inertia finishes, so the confirm dialog can show progress
- * and stay open if the server refuses.
- */
-const putStatusChange = (url: string) =>
-    new Promise<void>((resolve, reject) => {
-        router.put(
-            url,
-            {},
-            {
-                onSuccess: () => resolve(),
-                onError: (errors) => {
-                    toast.error(errors.message ?? 'Aksi gagal.');
-                    reject(errors);
-                },
-            },
-        );
-    });
 
 /** Counts the QC state of every receipt of one PO line, e.g. "1 approved · 2 waiting". */
 const qcSummary = (item: PurchaseOrderItem): string => {
@@ -76,7 +58,15 @@ const qcSummary = (item: PurchaseOrderItem): string => {
 
 const receivedQuantity = (item: PurchaseOrderItem): number => Number(item.received_quantity ?? 0);
 
-export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: PurchaseOrder; receiveOrders: ReceiveOrder[] }) {
+export default function Show({
+    purchaseOrder,
+    receiveOrders,
+    can,
+}: {
+    purchaseOrder: PurchaseOrder;
+    receiveOrders: ReceiveOrder[];
+    can: { close: boolean; cancel: boolean; reopen: boolean };
+}) {
     breadcrumbs[1].href = `/purchase-orders/${purchaseOrder.id}`;
     const [purchaseOrderNotes, setPurchaseOrderNotes] = useState(purchaseOrder.notes ?? '');
 
@@ -106,12 +96,15 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
 
     const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
     const [closeDialogOpen, setCloseDialogOpen] = useState(false);
+    const [reopenDialogOpen, setReopenDialogOpen] = useState(false);
 
-    const canCancel = purchaseOrder.status !== 'cancelled' && receiveOrders.length === 0;
+    const canCancel = can.cancel && purchaseOrder.status !== 'cancelled' && receiveOrders.length === 0;
 
     const orderTotal = purchaseOrder.items?.reduce((total, item) => total + item.quantity * item.price, 0) ?? 0;
 
     const isOpen = !['cancelled', 'completed'].includes(purchaseOrder.status);
+    const canClose = can.close && isOpen;
+    const canReopen = can.reopen && purchaseOrder.status === 'completed';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -145,10 +138,16 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                                 Ekspor PDF
                                             </a>
                                         </DropdownMenuItem>
-                                        {isOpen && (
+                                        {canClose && (
                                             <DropdownMenuItem onSelect={() => setCloseDialogOpen(true)}>
                                                 <CheckIcon className="mr-2 h-4 w-4" />
                                                 Tandai Selesai
+                                            </DropdownMenuItem>
+                                        )}
+                                        {canReopen && (
+                                            <DropdownMenuItem onSelect={() => setReopenDialogOpen(true)}>
+                                                <RotateCcwIcon className="mr-2 h-4 w-4" />
+                                                Buka Kembali PO
                                             </DropdownMenuItem>
                                         )}
                                     </DropdownMenuGroup>
@@ -170,9 +169,18 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                     open={closeDialogOpen}
                     onOpenChange={setCloseDialogOpen}
                     title={`Tandai PO ${purchaseOrder.po_number} selesai?`}
-                    description="PO ditutup dan tidak bisa menerima barang lagi."
+                    description="PO ditutup dan tidak bisa menerima barang lagi, kecuali dibuka kembali."
                     confirmLabel="Tandai Selesai"
                     onConfirm={() => putStatusChange(route('purchase-orders.close', { id: purchaseOrder.id }))}
+                />
+                <ConfirmDialog
+                    open={reopenDialogOpen}
+                    onOpenChange={setReopenDialogOpen}
+                    title={`Buka kembali PO ${purchaseOrder.po_number}?`}
+                    description="PO akan terbuka lagi dan bisa menerima barang."
+                    confirmLabel="Buka Kembali"
+                    cancelLabel="Batal"
+                    onConfirm={() => putStatusChange(route('purchase-orders.reopen', purchaseOrder.id))}
                 />
                 <ConfirmDialog
                     open={cancelDialogOpen}

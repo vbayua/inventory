@@ -78,7 +78,7 @@ export default function EditPermission({role, permissions, rolePermissions}: {ro
                             <TableHeader>
                                 <TableRow className="font-semibold">
                                     <TableHead>Resources</TableHead>
-                                    <TableHead colSpan={Object.keys(grouped).length} className="text-center">Permissions</TableHead>
+                                    <TableHead colSpan={permissionNames.length} className="text-center">Permissions</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -89,8 +89,14 @@ export default function EditPermission({role, permissions, rolePermissions}: {ro
                                 {Object.entries(grouped).map(([resource, permissions]) => (
                                     <TableRow key={resource} className="capitalize">
                                         <TableCell>{resource}</TableCell>
-                                        {permissions?.map((permission) =>
-                                            <TableCell
+                                        {permissionNames.map((name) => {
+                                            const permission = permissions?.find((candidate) => candidate.name === `${resource}.${name}`);
+
+                                            if (!permission) {
+                                                return <TableCell key={name} />;
+                                            }
+
+                                            return <TableCell
                                                 key={permission.id}
                                                 role="checkbox"
                                                 className="text-center">
@@ -100,7 +106,8 @@ export default function EditPermission({role, permissions, rolePermissions}: {ro
                                                     defaultChecked={groupedRolePermissions[resource]?.some((rolePermission) => rolePermission.id === permission.id)}
                                                     onCheckedChange={(checked) => handleEditPermission(permission, checked)}
                                                     disabled={readOnlyCheck} />
-                                            </TableCell>)}
+                                            </TableCell>;
+                                        })}
                                     </TableRow>
                                 ))}
                             </TableBody>

@@ -44,12 +44,16 @@ class AuthorizationSeeder extends Seeder
             )
         );
 
-        $productionPermissions = [
+        $workflowPermissions = [
             'production.pick' => 'Pick, withdraw and classify production material picks',
             'production.confirm' => 'Confirm production material picks at the line',
+            'purchase_order.close' => 'Close purchase orders',
+            'purchase_order.cancel' => 'Cancel purchase orders',
+            'purchase_order.reopen' => 'Reopen completed purchase orders',
+            'qc_inspection.approve' => 'Approve QC inspections into stock',
         ];
 
-        $permissions = $permissions->merge(collect($productionPermissions)->map(
+        $permissions = $permissions->merge(collect($workflowPermissions)->map(
             fn (string $description, string $name) => Permission::firstOrCreate(['name' => $name], ['description' => $description])
         )->values());
 

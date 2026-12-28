@@ -411,6 +411,63 @@ describe('Purchase Order Management', function () {
         });
     });
 
+    describe('Reopening Purchase Orders', function () {
+        test('reopens a completed order to the status its received lines give it', function (array $itemStatuses, string $expectedStatus) {
+            $po = PurchaseOrder::factory()->create(['status' => 'completed']);
+            foreach ($itemStatuses as $itemStatus) {
+                $po->items()->create(['product_id' => productWithSupplier()->id, 'quantity' => 10, 'price' => 1, 'status' => $itemStatus]);
+            }
+
+            asAdmin()
+                ->from(route('purchase-orders.show', $po))
+                ->put(route('purchase-orders.reopen', $po))
+                ->assertSessionHasNoErrors()
+                ->assertRedirect(route('purchase-orders.show', $po));
+
+            expect($po->refresh()->status)->toBe($expectedStatus)
+                ->and($po->canBeReceived())->toBeTrue();
+        })->with([
+            'all lines received' => [['received', 'received'], 'received'],
+            'closed with lines outstanding' => [['received', 'pending'], 'partially_received'],
+        ]);
+
+        test('refuses to reopen an order that is not completed', function (string $status) {
+            $po = PurchaseOrder::factory()->create(['status' => $status]);
+
+            asAdmin()->put(route('purchase-orders.reopen', $po))->assertSessionHasErrors('message');
+
+            expect($po->refresh()->status)->toBe($status);
+        })->with(['pending', 'cancelled']);
+    });
+
+    describe('Purchase Order Action Permissions', function () {
+        test('forbids closing, cancelling and reopening without the matching permission', function (string $action, string $status) {
+            $po = PurchaseOrder::factory()->create(['status' => $status]);
+
+            asRoleWith(['purchase_order.view', 'purchase_order.update'])
+                ->put(route("purchase-orders.{$action}", $po))
+                ->assertForbidden();
+
+            expect($po->refresh()->status)->toBe($status);
+        })->with([['close', 'received'], ['cancel', 'pending'], ['reopen', 'completed']]);
+
+        test('allows an action to a role that only has its permission', function () {
+            $po = PurchaseOrder::factory()->create(['status' => 'pending']);
+
+            asRoleWith(['purchase_order.cancel'])->put(route('purchase-orders.cancel', $po))->assertSessionHasNoErrors();
+
+            expect($po->refresh()->status)->toBe('cancelled');
+        });
+
+        test('tells the order page which actions the user may take', function () {
+            $po = PurchaseOrder::factory()->create();
+
+            asRoleWith(['purchase_order.view', 'purchase_order.reopen'])
+                ->get(route('purchase-orders.show', $po))
+                ->assertInertia(fn (Assert $page) => $page->where('can', ['close' => false, 'cancel' => false, 'reopen' => true]));
+        });
+    });
+
     describe('Updating Purchase Order Notes', function () {
         test('saves the note without changing the status', function (?string $note) {
             $po = PurchaseOrder::factory()->create(['status' => 'partially_received', 'notes' => 'Old note']);

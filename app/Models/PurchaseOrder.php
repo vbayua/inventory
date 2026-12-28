@@ -49,6 +49,26 @@ class PurchaseOrder extends Model
     }
 
     /**
+     * Whether every line has been received up to its ordered quantity.
+     */
+    public function hasReceivedAllItems(): bool
+    {
+        return $this->items()->where('status', '!=', 'received')->doesntExist();
+    }
+
+    /**
+     * Whether nothing is left to do on this open order: every line is received and no inspection is unfinished.
+     */
+    public function isReadyToClose(): bool
+    {
+        return $this->canBeReceived()
+            && $this->hasReceivedAllItems()
+            && QcInspection::whereHas('receiveOrder', fn ($query) => $query->where('purchase_order_id', $this->id))
+                ->whereIn('status', ['pending', 'checking'])
+                ->doesntExist();
+    }
+
+    /**
      * Find the requested receive lines that would take a purchase order line past its ordered quantity.
      * Repeated lines for the same product count together. Products not on this order are ignored.
      *

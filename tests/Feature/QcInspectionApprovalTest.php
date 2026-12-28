@@ -2,6 +2,7 @@
 
 use App\Models\Batch;
 use App\Models\Location;
+use App\Models\Operation;
 use App\Models\ProductType;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
@@ -112,4 +113,73 @@ it('does not share the QC count with users who cannot see inspections', function
     asNoRole()
         ->get(route('dashboard'))
         ->assertInertia(fn (Assert $page) => $page->where('qcNeedsActionCount', null));
+});
+
+it('leaves a fully received purchase order open after approval and offers to close it', function () {
+    $purchaseOrder = $this->inspection->receiveOrder->purchaseOrder;
+    $purchaseOrder->items()->update(['status' => 'received']);
+    $purchaseOrder->update(['status' => 'received']);
+
+    $this->actingAs($this->inspector)
+        ->post(route('qc.inspections.approve', $this->inspection))
+        ->assertSessionHas('success');
+
+    expect($purchaseOrder->refresh()->status)->toBe('received');
+
+    $this->get(route('qc.inspections.show', $this->inspection))
+        ->assertInertia(fn (Assert $page) => $page->where('canClosePurchaseOrder', true));
+
+    $this->from(route('qc.inspections.show', $this->inspection))
+        ->put(route('purchase-orders.close', $purchaseOrder))
+        ->assertRedirect(route('qc.inspections.show', $this->inspection));
+
+    expect($purchaseOrder->refresh()->status)->toBe('completed');
+});
+
+it('does not offer to close the purchase order while work remains or it is already closed', function (Closure $arrange) {
+    $purchaseOrder = $this->inspection->receiveOrder->purchaseOrder;
+    $purchaseOrder->items()->update(['status' => 'received']);
+    $purchaseOrder->update(['status' => 'received']);
+    $this->inspection->approval->update(['status' => 'approved']);
+    $arrange($this->inspection, $purchaseOrder);
+
+    $this->actingAs($this->inspector)
+        ->get(route('qc.inspections.show', $this->inspection))
+        ->assertInertia(fn (Assert $page) => $page->where('canClosePurchaseOrder', false));
+})->with([
+    'inspection not approved' => [fn (QcInspection $inspection, PurchaseOrder $purchaseOrder) => $inspection->approval->update(['status' => 'pending'])],
+    'line partially received' => [fn (QcInspection $inspection, PurchaseOrder $purchaseOrder) => $purchaseOrder->items()->update(['status' => 'partially_received'])],
+    'another inspection pending' => [fn (QcInspection $inspection, PurchaseOrder $purchaseOrder) => QcInspection::create([...$inspection->only(['receive_order_id', 'receive_order_item_id']), 'status' => 'pending'])],
+    'order already completed' => [fn (QcInspection $inspection, PurchaseOrder $purchaseOrder) => $purchaseOrder->update(['status' => 'completed'])],
+]);
+
+it('adds stock only once when the approval is sent twice', function () {
+    $this->actingAs($this->inspector)->post(route('qc.inspections.approve', $this->inspection))->assertSessionHas('success');
+
+    $this->post(route('qc.inspections.approve', $this->inspection))->assertSessionHas('error', 'Inspection already approved.');
+
+    expect(Stock::where('product_id', $this->product->id)->sum('quantity'))->toEqual(10)
+        ->and(Operation::where('product_id', $this->product->id)->count())->toBe(1);
+});
+
+it('forbids approval without the approve permission', function () {
+    asRoleWith(['qc_inspection.view', 'qc_inspection.update'])
+        ->post(route('qc.inspections.approve', $this->inspection))
+        ->assertForbidden();
+
+    expect($this->inspection->approval->refresh()->status)->toBe('pending')
+        ->and(Stock::where('product_id', $this->product->id)->exists())->toBeFalse();
+
+    $this->get(route('qc.inspections.show', $this->inspection))
+        ->assertInertia(fn (Assert $page) => $page->where('canApprove', false));
+});
+
+it('does not offer to close the purchase order to an approver who may not close it', function () {
+    $purchaseOrder = $this->inspection->receiveOrder->purchaseOrder;
+    $purchaseOrder->items()->update(['status' => 'received']);
+    $this->inspection->approval->update(['status' => 'approved']);
+
+    asRoleWith(['qc_inspection.view', 'qc_inspection.approve'])
+        ->get(route('qc.inspections.show', $this->inspection))
+        ->assertInertia(fn (Assert $page) => $page->where('canApprove', true)->where('canClosePurchaseOrder', false));
 });
