@@ -4,10 +4,11 @@ namespace Database\Factories;
 
 use App\Models\Product;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\PurchaseOrderItem>
+ * @extends Factory<PurchaseOrderItem>
  */
 class PurchaseOrderItemFactory extends Factory
 {
@@ -23,7 +24,18 @@ class PurchaseOrderItemFactory extends Factory
             'product_id' => Product::factory(),
             'quantity' => $this->faker->numberBetween(1, 100),
             'price' => $this->faker->randomFloat(2, 1, 1000),
-            'quantity_received' => 0,
         ];
+    }
+
+    /**
+     * An item ordered by name, with no product yet.
+     */
+    public function unregistered(): static
+    {
+        return $this->state(fn (): array => [
+            'product_id' => null,
+            'item_name' => $this->faker->words(3, true),
+            'unit' => 'pcs',
+        ]);
     }
 }

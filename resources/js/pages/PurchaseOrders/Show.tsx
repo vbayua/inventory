@@ -2,6 +2,8 @@ import ConfirmDialog from '@/components/confirm-dialog';
 import ContainerLayout from '@/components/container-layout';
 import { DetailField, DetailList } from '@/components/detail-field';
 import PageHeader from '@/components/page-header';
+import ItemProductCell from '@/components/purchase-orders/item-product-cell';
+import ItemProductDialog from '@/components/purchase-orders/item-product-dialog';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -20,7 +22,7 @@ import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDate, formatDateTime, formatQuantity } from '@/lib/format';
 import { putStatusChange } from '@/lib/put-status-change';
 import { BreadcrumbItem } from '@/types';
-import { PurchaseOrder, PurchaseOrderItem, ReceiveOrder } from '@/types/resources';
+import { AssignableProduct, ItemProductAbilities, ProductType, PurchaseOrder, PurchaseOrderItem, ReceiveOrder } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
 import { CheckIcon, File, FilePenIcon, Mail, MapPin, MoreHorizontalIcon, PenIcon, PhoneCall, RotateCcwIcon, User } from 'lucide-react';
 import { useState } from 'react';
@@ -62,10 +64,14 @@ export default function Show({
     purchaseOrder,
     receiveOrders,
     can,
+    assignableProducts,
+    productTypes,
 }: {
     purchaseOrder: PurchaseOrder;
     receiveOrders: ReceiveOrder[];
-    can: { close: boolean; cancel: boolean; reopen: boolean };
+    can: { close: boolean; cancel: boolean; reopen: boolean } & ItemProductAbilities;
+    assignableProducts?: AssignableProduct[];
+    productTypes?: ProductType[];
 }) {
     breadcrumbs[1].href = `/purchase-orders/${purchaseOrder.id}`;
     const [purchaseOrderNotes, setPurchaseOrderNotes] = useState(purchaseOrder.notes ?? '');
@@ -97,6 +103,7 @@ export default function Show({
     const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
     const [closeDialogOpen, setCloseDialogOpen] = useState(false);
     const [reopenDialogOpen, setReopenDialogOpen] = useState(false);
+    const [itemToRegister, setItemToRegister] = useState<PurchaseOrderItem | null>(null);
 
     const canCancel = can.cancel && purchaseOrder.status !== 'cancelled' && receiveOrders.length === 0;
 
@@ -193,6 +200,14 @@ export default function Show({
                     onConfirm={() => putStatusChange(route('purchase-orders.cancel', purchaseOrder.id))}
                 />
 
+                <ItemProductDialog
+                    item={itemToRegister}
+                    onClose={() => setItemToRegister(null)}
+                    can={can}
+                    assignableProducts={assignableProducts}
+                    productTypes={productTypes}
+                />
+
                 <div className="grid grid-cols-1 gap-6">
                     <Card>
                         <CardContent>
@@ -227,12 +242,16 @@ export default function Show({
                                         {purchaseOrder.items?.map((item) => (
                                             <TableRow key={item.id}>
                                                 <TableCell>
-                                                    <div className="font-medium">{item.product?.name}</div>
-                                                    <div className="text-muted-foreground text-xs">{item.product?.sku}</div>
+                                                    <ItemProductCell
+                                                        item={item}
+                                                        isLocked={!isOpen || receivedQuantity(item) > 0}
+                                                        can={can}
+                                                        onChooseProduct={setItemToRegister}
+                                                    />
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">{formatCurrency(item.price)}</TableCell>
                                                 <TableCell className="text-right tabular-nums">
-                                                    {formatQuantity(item.quantity, item.product?.unit)}
+                                                    {formatQuantity(item.quantity, item.product?.unit ?? item.unit)}
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">{formatQuantity(receivedQuantity(item))}</TableCell>
                                                 <TableCell className="text-right font-medium tabular-nums">

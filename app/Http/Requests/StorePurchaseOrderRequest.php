@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StorePurchaseOrderRequest extends FormRequest
@@ -17,7 +18,7 @@ class StorePurchaseOrderRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
@@ -28,7 +29,10 @@ class StorePurchaseOrderRequest extends FormRequest
             'expected_delivery_date' => 'nullable|date',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.product_id' => 'nullable|required_without:items.*.item_name|exists:products,id',
+            'items.*.item_name' => 'nullable|string|max:255|prohibits:items.*.product_id',
+            'items.*.unit' => 'exclude_without:items.*.item_name|required|exists:units,name',
+            'items.*.expected_product_type_id' => 'exclude_without:items.*.item_name|nullable|exists:product_types,id',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.price' => 'required|numeric|min:0',
         ];

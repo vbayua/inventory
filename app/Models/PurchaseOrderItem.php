@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PurchaseOrderItem extends Model
 {
@@ -12,6 +13,9 @@ class PurchaseOrderItem extends Model
     protected $fillable = [
         'purchase_order_id',
         'product_id',
+        'item_name',
+        'expected_product_type_id',
+        'unit',
         'quantity',
         'price',
         'quantity_received',
@@ -26,6 +30,14 @@ class PurchaseOrderItem extends Model
     public function product()
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * The type noted when the item was ordered without a product.
+     */
+    public function expectedProductType(): BelongsTo
+    {
+        return $this->belongsTo(ProductType::class, 'expected_product_type_id');
     }
 
     public function receiveOrderItems()

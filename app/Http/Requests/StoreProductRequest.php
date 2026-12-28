@@ -2,8 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Models\ProductType;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Validator;
 
 class StoreProductRequest extends FormRequest
 {
@@ -18,54 +21,55 @@ class StoreProductRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string',],
+            'name' => ['required', 'string'],
             'sku' => ['required', 'regex:/^[A-Z]+\d{4}[A-Z]?$/',
-            function (string $attribute, mixed $value, \Closure $fail) {
-                if (!is_string($value) || $value === '') {
-                    return;
-                }
-
-                // If the selected product type is "finished goods", SKU prefix validation is skipped.
-                $productTypeId = request('product_type_id');
-                if ($productTypeId) {
-                    $isFinishedGoods = DB::table('product_types')
-                        ->where('id', $productTypeId)
-                        ->whereRaw('LOWER(name) = ?', ['finished goods'])
-                        ->exists();
-
-                    if ($isFinishedGoods) {
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if (! is_string($value) || $value === '') {
                         return;
                     }
-                }
 
-                // Grab all type codes (e.g. RMP, PP, PS...)
-                $typeCodes = DB::table('product_types')
-                    ->whereNotNull('type_code')
-                    ->pluck('type_code')
-                    ->filter()
-                    ->map(fn ($c) => strtoupper(trim((string) $c)))
-                    ->values();
+                    // If the selected product type is "finished goods", SKU prefix validation is skipped.
+                    $productTypeId = request('product_type_id');
+                    if ($productTypeId) {
+                        $isFinishedGoods = DB::table('product_types')
+                            ->where('id', $productTypeId)
+                            ->whereRaw('LOWER(name) = ?', ['finished goods'])
+                            ->exists();
 
-                // If there are no configured type codes, decide whether to fail or skip.
-                if ($typeCodes->isEmpty()) {
-                    $fail('No product type codes are configured, so SKU cannot be validated.');
-                    return;
-                }
+                        if ($isFinishedGoods) {
+                            return;
+                        }
+                    }
 
-                $sku = strtoupper($value);
+                    // Grab all type codes (e.g. RMP, PP, PS...)
+                    $typeCodes = DB::table('product_types')
+                        ->whereNotNull('type_code')
+                        ->pluck('type_code')
+                        ->filter()
+                        ->map(fn ($c) => strtoupper(trim((string) $c)))
+                        ->values();
 
-                $matches = $typeCodes->contains(fn (string $code) => str_starts_with($sku, $code));
-                if (!$matches) {
-                    $fail('The SKU must start with a valid product type code.');
-                }
-            },
+                    // If there are no configured type codes, decide whether to fail or skip.
+                    if ($typeCodes->isEmpty()) {
+                        $fail('No product type codes are configured, so SKU cannot be validated.');
 
-            'unique:products,sku', 'string'],
+                        return;
+                    }
+
+                    $sku = strtoupper($value);
+
+                    $matches = $typeCodes->contains(fn (string $code) => str_starts_with($sku, $code));
+                    if (! $matches) {
+                        $fail('The SKU must start with a valid product type code.');
+                    }
+                },
+
+                'unique:products,sku', 'string'],
             'unit' => ['required', 'string'],
             'is_active' => ['required', 'boolean'],
             'product_type_id' => ['required', 'exists:product_types,id'],
@@ -82,6 +86,28 @@ class StoreProductRequest extends FormRequest
             'minimum_quantity' => ['nullable', 'required_if:with_begin_stock,true', 'numeric', 'min:0'],
             'container_capacity' => ['nullable', 'numeric', 'min:0'],
             'container_unit' => ['nullable', 'string'],
+        ];
+    }
+
+    /**
+     * Get the "after" validation callables for the request.
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->hasAny(['sku', 'product_type_id'])) {
+                    return;
+                }
+
+                $typeCode = ProductType::find($this->input('product_type_id'))?->type_code;
+
+                if ($typeCode && ! str_starts_with($this->input('sku'), $typeCode)) {
+                    $validator->errors()->add('sku', "Item code must start with the product type code: {$typeCode}");
+                }
+            },
         ];
     }
 }

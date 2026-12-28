@@ -6,6 +6,7 @@ use App\Models\Batch;
 use App\Models\Location;
 use App\Models\Operation;
 use App\Models\Product;
+use App\Models\ProductType;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\QcApproval;
@@ -251,6 +252,48 @@ describe('Purchase Order Management', function () {
 
     });
 
+    describe('Ordering Unregistered Items', function () {
+        test('orders a registered product and an unregistered item together', function () {
+            $setup = createPurchaseOrderWithItems(itemCount: 1);
+            $setup['poPayload']['items'][] = [
+                'product_id' => null,
+                'item_name' => 'Botol kaca 60 ml',
+                'unit' => 'pcs',
+                'expected_product_type_id' => 2,
+                'quantity' => 20,
+                'price' => 1500,
+            ];
+
+            asAdmin()->post(route('purchase-orders.store'), $setup['poPayload'])->assertSessionHasNoErrors();
+
+            $items = PurchaseOrder::where('po_number', $setup['poPayload']['po_number'])->sole()->items;
+            expect($items)->toHaveCount(2)
+                ->and($items[0]->product_id)->toBe($setup['products']->first()->id)
+                ->and($items[0]->item_name)->toBeNull()
+                ->and($items[1]->product_id)->toBeNull()
+                ->and($items[1]->item_name)->toBe('Botol kaca 60 ml')
+                ->and($items[1]->unit)->toBe('pcs')
+                ->and($items[1]->expectedProductType->type_code)->toBe('PP');
+        });
+
+        test('rejects an unregistered item that is incomplete or also names a product', function (array $changes, string $field) {
+            $setup = createPurchaseOrderWithItems(itemCount: 1);
+            $line = ['item_name' => 'Botol kaca', 'unit' => 'pcs', 'quantity' => 1, 'price' => 1];
+            $setup['poPayload']['items'] = [[...$line, ...$changes]];
+
+            asAdmin()
+                ->post(route('purchase-orders.store'), $setup['poPayload'])
+                ->assertSessionHasErrors("items.0.{$field}");
+
+            assertDatabaseCount('purchase_orders', 0);
+        })->with([
+            'no unit' => [['unit' => null], 'unit'],
+            'unknown unit' => [['unit' => 'barrel'], 'unit'],
+            'unknown product type' => [['expected_product_type_id' => 99999], 'expected_product_type_id'],
+            'a product as well' => [fn () => ['product_id' => productWithSupplier()->id], 'item_name'],
+        ]);
+    });
+
     // -----------------------------------------------------------------------
     // Viewing Purchase Orders
     // -----------------------------------------------------------------------
@@ -464,7 +507,7 @@ describe('Purchase Order Management', function () {
 
             asRoleWith(['purchase_order.view', 'purchase_order.reopen'])
                 ->get(route('purchase-orders.show', $po))
-                ->assertInertia(fn (Assert $page) => $page->where('can', ['close' => false, 'cancel' => false, 'reopen' => true]));
+                ->assertInertia(fn (Assert $page) => $page->where('can', ['close' => false, 'cancel' => false, 'reopen' => true, 'assignProduct' => false, 'registerProduct' => false]));
         });
     });
 
@@ -569,7 +612,7 @@ describe('Purchase Order Management', function () {
             asAdmin()->post(route('purchase-orders.process-receive', $po), [
                 'purchase_order_id' => $po->id,
                 'receive_date' => now()->toDateString(),
-                'items' => [['product_id' => $poItem->product_id, 'quantity_received' => 10, 'location_id' => $location->id]],
+                'items' => [['purchase_order_item_id' => $poItem->id, 'quantity_received' => 10, 'location_id' => $location->id]],
             ])->assertSessionHasNoErrors();
 
             $receivedLine = ReceiveOrderItem::where('purchase_order_item_id', $poItem->id)->firstOrFail();
@@ -777,7 +820,7 @@ describe('Receiving Purchase Orders', function () {
     // -----------------------------------------------------------------------
     describe('receiveStore endpoint', function () {
         /**
-         * Builds a valid receive payload for the given lines of product id and quantity.
+         * Builds a valid receive payload for the given lines of purchase order item id and quantity.
          *
          * @param  array<int, array{0: int, 1: int}>  $lines
          * @return array<string, mixed>
@@ -791,7 +834,7 @@ describe('Receiving Purchase Orders', function () {
                 'receive_order_number' => 'RCV-'.fake()->unique()->numberBetween(10000, 99999),
                 'receive_date' => now()->toDateString(),
                 'items' => array_map(fn (array $line) => [
-                    'product_id' => $line[0],
+                    'purchase_order_item_id' => $line[0],
                     'quantity_received' => $line[1],
                     'location_id' => $locationId,
                 ], $lines),
@@ -801,10 +844,10 @@ describe('Receiving Purchase Orders', function () {
         test('accepts receiving more than the outstanding quantity', function () {
             $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
             $poItem = $po->items->first();
-            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 30]]));
+            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->id, 30]]));
 
             asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 21]]))
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->id, 21]]))
                 ->assertSessionHasNoErrors();
 
             expect($poItem->fresh()->quantity_received)->toBe(51)
@@ -815,11 +858,11 @@ describe('Receiving Purchase Orders', function () {
         test('accepts receiving more items after the order is fully received', function () {
             $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
             $poItem = $po->items->first();
-            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 50]]));
+            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->id, 50]]));
             expect($po->fresh()->status)->toBe('received');
 
             asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 5]]))
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->id, 5]]))
                 ->assertSessionHasNoErrors();
 
             expect($poItem->fresh()->quantity_received)->toBe(55)
@@ -831,7 +874,7 @@ describe('Receiving Purchase Orders', function () {
             $poItem = $po->items->first();
 
             asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 50]]))
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->id, 50]]))
                 ->assertSessionHasNoErrors();
 
             expect($poItem->fresh()->quantity_received)->toBe(50);
@@ -842,7 +885,7 @@ describe('Receiving Purchase Orders', function () {
             $po->update(['status' => $status]);
 
             asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$po->items->first()->product_id, 10]]))
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$po->items->first()->id, 10]]))
                 ->assertRedirect(route('purchase-orders.show', $po))
                 ->assertSessionHas('error');
 
@@ -855,7 +898,7 @@ describe('Receiving Purchase Orders', function () {
             app()->afterResolving(ReceiveOrderStoreRequest::class, fn () => PurchaseOrder::whereKey($po->id)->update(['status' => 'completed']));
 
             asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$po->items->first()->product_id, 10]]))
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$po->items->first()->id, 10]]))
                 ->assertSessionHas('error');
 
             expect($po->receive_orders()->exists())->toBeFalse();
@@ -871,12 +914,12 @@ describe('Receiving Purchase Orders', function () {
                 ->assertSessionHas('error');
         })->with(['completed', 'cancelled']);
 
-        test('adds up repeated lines for the same product', function () {
+        test('adds up repeated lines for the same purchase order item', function () {
             $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
             $poItem = $po->items->first();
 
             asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 30], [$poItem->product_id, 30]]))
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->id, 30], [$poItem->id, 30]]))
                 ->assertSessionHasNoErrors();
 
             expect($poItem->fresh()->quantity_received)->toBe(60);
@@ -885,7 +928,7 @@ describe('Receiving Purchase Orders', function () {
         test('generates the receive number from the PO number when left blank', function () {
             $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
             $poItem = $po->items->first();
-            $payload = [...receivePayload($po, [[$poItem->product_id, 10]]), 'receive_order_number' => null];
+            $payload = [...receivePayload($po, [[$poItem->id, 10]]), 'receive_order_number' => null];
 
             asAdmin()->post(route('purchase-orders.process-receive', $po), $payload)->assertSessionHasNoErrors();
             asAdmin()->post(route('purchase-orders.process-receive', $po), $payload)->assertSessionHasNoErrors();
@@ -912,14 +955,14 @@ describe('Receiving Purchase Orders', function () {
             $po = createPersistedPO(itemCount: 2, qty: 50)['po'];
 
             asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, $po->items->map(fn ($item) => [$item->product_id, 5])->all()))
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, $po->items->map(fn ($item) => [$item->id, 5])->all()))
                 ->assertSessionHas('success', 'Items received. 2 item(s) are waiting for QC inspection.');
         });
 
         test('purchase order show includes received quantity and QC status per line', function () {
             $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
             $poItem = $po->items->first();
-            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 20]]));
+            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->id, 20]]));
 
             asAdmin()
                 ->get(route('purchase-orders.show', $po))
@@ -931,7 +974,7 @@ describe('Receiving Purchase Orders', function () {
 
         test('receive order show includes the QC status of each received item', function () {
             $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
-            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$po->items->first()->product_id, 20]]));
+            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$po->items->first()->id, 20]]));
             $receiveOrder = ReceiveOrder::where('purchase_order_id', $po->id)->sole();
 
             asAdmin()
@@ -946,7 +989,7 @@ describe('Receiving Purchase Orders', function () {
             $data = createPersistedPO(itemCount: 2, qty: 50);
             $po = $data['po'];
 
-            $receivePayload = receivePayload($po, $po->items->map(fn ($item) => [$item->product_id, $item->quantity])->all());
+            $receivePayload = receivePayload($po, $po->items->map(fn ($item) => [$item->id, $item->quantity])->all());
 
             $response = asAdmin()->post(route('purchase-orders.process-receive', $po), $receivePayload);
 
@@ -1063,6 +1106,246 @@ describe('Receiving Purchase Orders', function () {
                 ])
                 ->assertSessionHasErrors('items.0.quantity_received');
         })->todo();
+    });
+});
+
+// ===========================================================================
+// SECTION: Giving unregistered items a product
+// ===========================================================================
+describe('Registering and Assigning Unregistered Items', function () {
+    beforeEach(function () {
+        ProductType::whereIn('type_code', ['RMP', 'PP'])->update(['default_location_id' => Location::factory()->create()->id]);
+        $this->packaging = ProductType::where('type_code', 'PP')->sole();
+        $this->item = PurchaseOrderItem::factory()->unregistered()->create(['price' => 1500, 'quantity' => 10]);
+        $this->purchaseOrder = $this->item->purchaseOrder;
+        $this->assignUrl = route('purchase-orders.items.product.assign', [$this->purchaseOrder, $this->item]);
+        $this->registerUrl = route('purchase-orders.items.product.register', [$this->purchaseOrder, $this->item]);
+        $this->newProduct = ['name' => 'Botol kaca 60 ml', 'sku' => 'PP9001', 'product_type_id' => $this->packaging->id];
+    });
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    function packagingProduct(array $attributes = []): Product
+    {
+        return productWithSupplier(['unit' => 'pcs', 'product_type_id' => 2, ...$attributes]);
+    }
+
+    /**
+     * @param  array<int, array{0: PurchaseOrderItem, 1: int}>  $lines
+     * @return array<string, mixed>
+     */
+    function receiptOf(PurchaseOrder $purchaseOrder, array $lines): array
+    {
+        return [
+            'purchase_order_id' => $purchaseOrder->id,
+            'receive_date' => now()->toDateString(),
+            'items' => array_map(fn (array $line) => [
+                'purchase_order_item_id' => $line[0]->id,
+                'quantity_received' => $line[1],
+                'location_id' => Location::first()->id,
+            ], $lines),
+        ];
+    }
+
+    test('registers the item as a new product of the supplier', function () {
+        asAdmin()->post($this->registerUrl, [...$this->newProduct, 'unit' => 'kg'])->assertSessionHasNoErrors();
+
+        $product = Product::where('sku', 'PP9001')->sole();
+        expect($product->name)->toBe('Botol kaca 60 ml')
+            ->and($product->unit)->toBe('pcs')
+            ->and($product->product_type_id)->toBe($this->packaging->id)
+            ->and($this->item->fresh()->product_id)->toBe($product->id);
+        assertDatabaseHas('products_suppliers', [
+            'product_id' => $product->id,
+            'supplier_id' => $this->purchaseOrder->supplier_id,
+            'price' => 1500,
+        ]);
+    });
+
+    test('refuses to register a product that cannot be used', function (array $changes, string $field) {
+        Product::factory()->create(['sku' => 'PP7777']);
+
+        asAdmin()->post($this->registerUrl, [...$this->newProduct, ...$changes])->assertSessionHasErrors($field);
+
+        expect($this->item->fresh()->product_id)->toBeNull();
+        assertDatabaseCount('products', 1);
+    })->with([
+        'sku of another type' => [['sku' => 'RMP9001'], 'sku'],
+        'sku already taken' => [['sku' => 'PP7777'], 'sku'],
+        'type without a default location' => [['sku' => 'PS9001', 'product_type_id' => 3], 'product_type_id'],
+    ]);
+
+    test('assigns the item to an existing product and links the supplier at the order price', function () {
+        $product = packagingProduct();
+
+        asAdmin()
+            ->put($this->assignUrl, ['product_id' => $product->id, 'expected_product_type_id' => null])
+            ->assertSessionHasNoErrors();
+
+        expect($this->item->fresh()->product_id)->toBe($product->id)
+            ->and($this->item->fresh()->item_name)->toBe($this->item->item_name);
+        assertDatabaseHas('products_suppliers', [
+            'product_id' => $product->id,
+            'supplier_id' => $this->purchaseOrder->supplier_id,
+            'price' => 1500,
+        ]);
+    });
+
+    test('keeps the price of a supplier link that already exists', function () {
+        $product = packagingProduct();
+        $product->suppliers()->attach($this->purchaseOrder->supplier_id, ['price' => 900]);
+
+        asAdmin()
+            ->put($this->assignUrl, ['product_id' => $product->id, 'expected_product_type_id' => null])
+            ->assertSessionHasNoErrors();
+
+        expect((int) $product->suppliers()->find($this->purchaseOrder->supplier_id)->pivot->price)->toBe(900);
+    });
+
+    test('refuses to assign a product that conflicts with the item', function (array $attributes, ?int $expectedTypeId) {
+        $product = packagingProduct($attributes);
+
+        asAdmin()
+            ->put($this->assignUrl, ['product_id' => $product->id, 'expected_product_type_id' => $expectedTypeId])
+            ->assertSessionHasErrors('product_id');
+
+        expect($this->item->fresh()->product_id)->toBeNull()
+            ->and($product->suppliers()->whereKey($this->purchaseOrder->supplier_id)->exists())->toBeFalse();
+    })->with([
+        'inactive' => [['is_active' => false], null],
+        'another unit' => [['unit' => 'kg'], null],
+        'type without a default location' => [['product_type_id' => 3], null],
+        'not the expected type' => [[], 1],
+    ]);
+
+    test('assigns a product once the expected type is corrected', function () {
+        $this->item->update(['expected_product_type_id' => 1]);
+        $product = packagingProduct();
+
+        asAdmin()
+            ->put($this->assignUrl, ['product_id' => $product->id, 'expected_product_type_id' => $this->packaging->id])
+            ->assertSessionHasNoErrors();
+
+        expect($this->item->fresh()->product_id)->toBe($product->id)
+            ->and($this->item->fresh()->expected_product_type_id)->toBe($this->packaging->id);
+    });
+
+    test('changes the product until the first receipt, then locks it', function () {
+        [$first, $second] = [packagingProduct(), packagingProduct()];
+        asAdmin()->put($this->assignUrl, ['product_id' => $first->id, 'expected_product_type_id' => null]);
+
+        asAdmin()
+            ->put($this->assignUrl, ['product_id' => $second->id, 'expected_product_type_id' => null])
+            ->assertSessionHasNoErrors();
+        asAdmin()
+            ->post(route('purchase-orders.process-receive', $this->purchaseOrder), receiptOf($this->purchaseOrder, [[$this->item, 1]]))
+            ->assertSessionHasNoErrors();
+        asAdmin()
+            ->put($this->assignUrl, ['product_id' => $first->id, 'expected_product_type_id' => null])
+            ->assertSessionHasErrors('item');
+
+        expect($this->item->fresh()->product_id)->toBe($second->id);
+    });
+
+    test('refuses to change an item of a closed order', function (string $status) {
+        $this->purchaseOrder->update(['status' => $status]);
+
+        asAdmin()->post($this->registerUrl, $this->newProduct)->assertSessionHasErrors('item');
+
+        expect(Product::where('sku', 'PP9001')->exists())->toBeFalse();
+    })->with(['completed', 'cancelled']);
+
+    test('refuses to change an item that was ordered as a registered product', function () {
+        $item = PurchaseOrderItem::factory()->for($this->purchaseOrder)->create();
+
+        asAdmin()
+            ->put(route('purchase-orders.items.product.assign', [$this->purchaseOrder, $item]), [
+                'product_id' => packagingProduct()->id,
+                'expected_product_type_id' => null,
+            ])
+            ->assertSessionHasErrors('item');
+
+        expect($item->fresh()->product_id)->toBe($item->product_id);
+    });
+
+    test('returns 404 for an item of another purchase order', function () {
+        asAdmin()
+            ->put(route('purchase-orders.items.product.assign', [PurchaseOrder::factory()->create(), $this->item]), [
+                'product_id' => packagingProduct()->id,
+                'expected_product_type_id' => null,
+            ])
+            ->assertNotFound();
+    });
+
+    test('needs product.create to register and purchase_order.update to assign', function () {
+        $assignment = ['product_id' => packagingProduct()->id, 'expected_product_type_id' => null];
+
+        asRoleWith(['purchase_order.update'])->post($this->registerUrl, $this->newProduct)->assertForbidden();
+        asRoleWith(['product.create'])->put($this->assignUrl, $assignment)->assertForbidden();
+        expect($this->item->fresh()->product_id)->toBeNull();
+
+        asRoleWith(['product.create'])->post($this->registerUrl, $this->newProduct)->assertSessionHasNoErrors();
+        asRoleWith(['purchase_order.update'])->put($this->assignUrl, $assignment)->assertSessionHasNoErrors();
+        expect($this->item->fresh()->product_id)->toBe($assignment['product_id']);
+    });
+
+    test('refuses to receive an unregistered item or an item of another order', function (string $case) {
+        $item = $case === 'unregistered' ? $this->item : PurchaseOrderItem::factory()->create();
+
+        asAdmin()
+            ->post(route('purchase-orders.process-receive', $this->purchaseOrder), receiptOf($this->purchaseOrder, [[$item, 1]]))
+            ->assertSessionHasErrors('items.0.purchase_order_item_id');
+
+        expect(ReceiveOrder::count())->toBe(0);
+    })->with(['unregistered', 'another order']);
+
+    test('receives the other items while one is still unregistered', function () {
+        $registered = PurchaseOrderItem::factory()->for($this->purchaseOrder)->create(['product_id' => packagingProduct()->id, 'quantity' => 5]);
+
+        asAdmin()
+            ->get(route('purchase-orders.receive', $this->purchaseOrder))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('PurchaseOrders/Receive')
+                ->where('purchaseOrder.items.0.item_name', $this->item->item_name)
+                ->where('purchaseOrder.items.0.product', null)
+                ->where('can', ['assignProduct' => true, 'registerProduct' => true])
+                ->missing('assignableProducts')
+            );
+        asAdmin()
+            ->post(route('purchase-orders.process-receive', $this->purchaseOrder), receiptOf($this->purchaseOrder, [[$registered, 5]]))
+            ->assertSessionHasNoErrors();
+
+        expect($registered->fresh()->status)->toBe('received')
+            ->and($this->purchaseOrder->fresh()->status)->toBe('partially_received');
+    });
+
+    test('credits the right item when two items of an order share a product', function () {
+        $product = packagingProduct();
+        $registered = PurchaseOrderItem::factory()->for($this->purchaseOrder)->create(['product_id' => $product->id, 'quantity' => 10]);
+        asAdmin()->put($this->assignUrl, ['product_id' => $product->id, 'expected_product_type_id' => null])->assertSessionHasNoErrors();
+
+        asAdmin()
+            ->post(route('purchase-orders.process-receive', $this->purchaseOrder), receiptOf($this->purchaseOrder, [[$registered, 3], [$this->item, 7]]))
+            ->assertSessionHasNoErrors();
+
+        expect($registered->fresh()->quantity_received)->toEqual(3)
+            ->and($this->item->fresh()->quantity_received)->toEqual(7);
+    });
+
+    test('lists the products to assign, marking those already linked to the supplier', function () {
+        $linked = packagingProduct(['name' => 'A linked']);
+        $linked->suppliers()->attach($this->purchaseOrder->supplier_id, ['price' => 1]);
+        packagingProduct(['name' => 'B not linked']);
+
+        asAdmin()
+            ->get(route('purchase-orders.show', $this->purchaseOrder))
+            ->assertInertia(fn (Assert $page) => $page->reloadOnly(['assignableProducts', 'productTypes'], fn (Assert $reload) => $reload
+                ->has('productTypes')
+                ->where('assignableProducts.0.id', $linked->id)
+                ->where('assignableProducts.0.linked_to_supplier', fn ($value) => (bool) $value)
+                ->where('assignableProducts.1.linked_to_supplier', fn ($value) => ! $value)
+            ));
     });
 });
 

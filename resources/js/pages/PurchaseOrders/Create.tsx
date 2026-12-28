@@ -7,13 +7,14 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { BreadcrumbItem } from '@/types';
-import { Product, Supplier } from '@/types/resources';
+import { Product, ProductType, Supplier } from '@/types/resources';
 import { Head, useForm } from '@inertiajs/react';
 import { format } from 'date-fns';
 import { CalendarIcon, PlusIcon, TrashIcon } from 'lucide-react';
@@ -30,13 +31,39 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-export default function Create({ suppliers, selectedSupplierId }: { suppliers: Supplier[]; selectedSupplierId?: number | null }) {
+/**
+ * One line of the order: either a registered product, or an unregistered item with a name and unit.
+ */
+type OrderLine = {
+    product_id: number | null;
+    item_name: string | null;
+    unit: string | null;
+    expected_product_type_id: number | null;
+    price: string | number;
+    quantity: number;
+};
+
+const ANY_TYPE = 'any';
+
+const isUnregistered = (line: OrderLine): boolean => line.product_id === null;
+
+export default function Create({
+    suppliers,
+    units,
+    productTypes,
+    selectedSupplierId,
+}: {
+    suppliers: Supplier[];
+    units: { name: string }[];
+    productTypes: ProductType[];
+    selectedSupplierId?: number | null;
+}) {
     const { data, setData, post, reset, processing, errors } = useForm({
         po_number: '',
         supplier_id: selectedSupplierId ? String(selectedSupplierId) : '',
         order_date: '',
         expected_date: '',
-        items: [] as { product_id: number; price: string | number; quantity: number }[],
+        items: [] as OrderLine[],
         notes: '',
         total_price: 0,
     });
@@ -47,8 +74,7 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
     const [itemsOpen, setItemsOpen] = useState(false);
     const selectedSupplier = suppliers.find((supplier) => supplier.id === Number(data.supplier_id));
     const productList = selectedSupplier?.products || [];
-    const [selectedProducts, setSelectedProducts] = useState<Product[]>([]);
-    const filteredProducts = productList.filter((product) => !selectedProducts.find((p) => p.id === product.id));
+    const filteredProducts = productList.filter((product) => !data.items.some((line) => line.product_id === product.id));
 
     const totalPrice = data.items.reduce((total, item) => {
         const price = typeof item.price === 'string' ? parseFloat(item.price) : item.price;
@@ -59,23 +85,39 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
         setData('total_price', totalPrice);
     }, [totalPrice, setData]);
 
-    const addItems = (product: Product) => {
-        if (!selectedProducts.find((p) => p.id === product.id)) {
-            setSelectedProducts([...selectedProducts, product]);
-            setData('items', [...data.items, { product_id: product.id, price: product.pivot?.price || 0, quantity: 1 }]);
-        }
+    const addProduct = (product: Product) => {
+        setData('items', [
+            ...data.items,
+            { product_id: product.id, item_name: null, unit: null, expected_product_type_id: null, price: product.pivot?.price || 0, quantity: 1 },
+        ]);
     };
-    const removeItem = (product: Product) => {
-        setSelectedProducts(selectedProducts.filter((p) => p.id !== product.id));
+
+    const addUnregisteredItem = () => {
+        setData('items', [...data.items, { product_id: null, item_name: '', unit: null, expected_product_type_id: null, price: 0, quantity: 1 }]);
+    };
+
+    const updateLine = (index: number, changes: Partial<OrderLine>) => {
         setData(
             'items',
-            data.items.filter((item) => item.product_id !== product.id),
+            data.items.map((line, lineIndex) => (lineIndex === index ? { ...line, ...changes } : line)),
         );
     };
 
-    const clearItems = () => {
-        setSelectedProducts([]);
-        setData('items', []);
+    const removeLine = (index: number) => {
+        setData(
+            'items',
+            data.items.filter((_, lineIndex) => lineIndex !== index),
+        );
+    };
+
+    /** Products belong to the previous supplier; unregistered items do not depend on one. */
+    const changeSupplier = (supplier: Supplier) => {
+        setData((previous) => ({
+            ...previous,
+            supplier_id: String(supplier.id),
+            items: previous.items.filter(isUnregistered),
+        }));
+        setSupplierOpen(false);
     };
 
     const createPOHandler: SubmitEventHandler<HTMLFormElement> = (e) => {
@@ -130,14 +172,7 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
                                         <CommandEmpty>Pemasok tidak ditemukan.</CommandEmpty>
                                         <CommandList>
                                             {suppliers.map((supplier) => (
-                                                <CommandItem
-                                                    key={supplier.id}
-                                                    onSelect={() => {
-                                                        setData('supplier_id', String(supplier.id));
-                                                        clearItems();
-                                                        setSupplierOpen(false);
-                                                    }}
-                                                >
+                                                <CommandItem key={supplier.id} onSelect={() => changeSupplier(supplier)}>
                                                     {supplier.partner?.name}
                                                 </CommandItem>
                                             ))}
@@ -232,7 +267,7 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
                     <div className="space-y-2">
                         <Label htmlFor="items">Item Produk</Label>
                         <div className="overflow-y-auto rounded-md">
-                            {selectedProducts.length === 0 ? (
+                            {data.items.length === 0 ? (
                                 <div
                                     className="border-muted-foreground bg-muted-foreground/20 flex h-32 items-center justify-center rounded-md border p-4"
                                     onClick={(e) => {
@@ -256,49 +291,90 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
-                                            {selectedProducts.map((product: Product) => (
-                                                <TableRow key={product.id}>
-                                                    <TableCell>{product.name}</TableCell>
+                                            {data.items.map((line, index) => (
+                                                <TableRow key={index}>
+                                                    <TableCell>
+                                                        {isUnregistered(line) ? (
+                                                            <div className="grid min-w-56 gap-2">
+                                                                <Input
+                                                                    aria-label="Nama item"
+                                                                    placeholder="Nama item"
+                                                                    value={line.item_name ?? ''}
+                                                                    onChange={(e) => updateLine(index, { item_name: e.target.value })}
+                                                                    required
+                                                                />
+                                                                <InputError
+                                                                    message={
+                                                                        errors[`items.${index}.item_name`] ?? errors[`items.${index}.product_id`]
+                                                                    }
+                                                                />
+                                                                <div className="grid grid-cols-2 gap-2">
+                                                                    <Select
+                                                                        value={line.unit ?? ''}
+                                                                        onValueChange={(unit) => updateLine(index, { unit })}
+                                                                        required
+                                                                    >
+                                                                        <SelectTrigger aria-label="Satuan" className="w-full">
+                                                                            <SelectValue placeholder="Satuan" />
+                                                                        </SelectTrigger>
+                                                                        <SelectContent>
+                                                                            {units.map((unit) => (
+                                                                                <SelectItem key={unit.name} value={unit.name}>
+                                                                                    {unit.name}
+                                                                                </SelectItem>
+                                                                            ))}
+                                                                        </SelectContent>
+                                                                    </Select>
+                                                                    <Select
+                                                                        value={
+                                                                            line.expected_product_type_id
+                                                                                ? String(line.expected_product_type_id)
+                                                                                : ANY_TYPE
+                                                                        }
+                                                                        onValueChange={(value) =>
+                                                                            updateLine(index, {
+                                                                                expected_product_type_id: value === ANY_TYPE ? null : Number(value),
+                                                                            })
+                                                                        }
+                                                                    >
+                                                                        <SelectTrigger aria-label="Perkiraan jenis produk" className="w-full">
+                                                                            <SelectValue />
+                                                                        </SelectTrigger>
+                                                                        <SelectContent>
+                                                                            <SelectItem value={ANY_TYPE}>Jenis belum pasti</SelectItem>
+                                                                            {productTypes.map((type) => (
+                                                                                <SelectItem key={type.id} value={String(type.id)}>
+                                                                                    {type.name}
+                                                                                </SelectItem>
+                                                                            ))}
+                                                                        </SelectContent>
+                                                                    </Select>
+                                                                </div>
+                                                                <InputError message={errors[`items.${index}.unit`]} />
+                                                            </div>
+                                                        ) : (
+                                                            productList.find((product) => product.id === line.product_id)?.name
+                                                        )}
+                                                    </TableCell>
                                                     <TableCell>
                                                         <Input
                                                             type="text"
-                                                            value={data.items.find((item) => item.product_id === product.id)?.price || 0}
-                                                            onChange={(e) => {
-                                                                const price = Number(e.target.value);
-                                                                setData(
-                                                                    'items',
-                                                                    data.items.map((item) =>
-                                                                        item.product_id === product.id ? { ...item, price } : item,
-                                                                    ),
-                                                                );
-                                                            }}
+                                                            value={line.price || 0}
+                                                            onChange={(e) => updateLine(index, { price: Number(e.target.value) })}
                                                             className="w-full"
                                                         />
                                                     </TableCell>
                                                     <TableCell>
                                                         <Input
                                                             type="number"
-                                                            value={data.items.find((item) => item.product_id === product.id)?.quantity || 1}
-                                                            onChange={(e) => {
-                                                                const quantity = Number(e.target.value);
-                                                                setData(
-                                                                    'items',
-                                                                    data.items.map((item) =>
-                                                                        item.product_id === product.id ? { ...item, quantity } : item,
-                                                                    ),
-                                                                );
-                                                            }}
+                                                            value={line.quantity || 1}
+                                                            onChange={(e) => updateLine(index, { quantity: Number(e.target.value) })}
                                                             className="w-full"
                                                         />
                                                     </TableCell>
+                                                    <TableCell>{formatCurrency(Number(line.price || 0) * Number(line.quantity || 1))}</TableCell>
                                                     <TableCell>
-                                                        {formatCurrency(
-                                                            Number(data.items.find((item) => item.product_id === product.id)?.price || 0) *
-                                                                Number(data.items.find((item) => item.product_id === product.id)?.quantity || 1),
-                                                        )}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Button variant="destructive" size="icon" onClick={() => removeItem(product)}>
+                                                        <Button type="button" variant="destructive" size="icon" onClick={() => removeLine(index)}>
                                                             <TrashIcon className="h-4 w-4" />
                                                         </Button>
                                                     </TableCell>
@@ -309,37 +385,41 @@ export default function Create({ suppliers, selectedSupplierId }: { suppliers: S
                                 </div>
                             )}
                         </div>
-                        {selectedProducts.length < productList.length && (
-                            <Popover open={itemsOpen} onOpenChange={setItemsOpen} defaultOpen={false}>
-                                <div className="mt-6 flex w-full items-center justify-end md:mt-8">
+                        <div className="mt-6 flex w-full items-center justify-end gap-2 md:mt-8">
+                            <Button type="button" size="sm" variant="outline" onClick={addUnregisteredItem}>
+                                <PlusIcon className="mr-2 h-4 w-4" />
+                                Item Belum Terdaftar
+                            </Button>
+                            {filteredProducts.length > 0 && (
+                                <Popover open={itemsOpen} onOpenChange={setItemsOpen} defaultOpen={false}>
                                     <PopoverTrigger asChild>
-                                        <Button size={'sm'} className="">
+                                        <Button type="button" size="sm">
                                             <PlusIcon className="mr-2 h-4 w-4" />
                                             Tambah Item
                                         </Button>
                                     </PopoverTrigger>
-                                </div>
-                                <PopoverContent className="w-full p-0" align="end">
-                                    <Command>
-                                        <CommandInput placeholder="Cari produk..." />
-                                        <CommandEmpty>Produk tidak ditemukan.</CommandEmpty>
-                                        <CommandList>
-                                            {filteredProducts.map((product: Product) => (
-                                                <CommandItem
-                                                    key={product.id}
-                                                    onSelect={() => {
-                                                        addItems(product);
-                                                        setItemsOpen(false);
-                                                    }}
-                                                >
-                                                    {product.name} ({product.sku})
-                                                </CommandItem>
-                                            ))}
-                                        </CommandList>
-                                    </Command>
-                                </PopoverContent>
-                            </Popover>
-                        )}
+                                    <PopoverContent className="w-full p-0" align="end">
+                                        <Command>
+                                            <CommandInput placeholder="Cari produk..." />
+                                            <CommandEmpty>Produk tidak ditemukan.</CommandEmpty>
+                                            <CommandList>
+                                                {filteredProducts.map((product: Product) => (
+                                                    <CommandItem
+                                                        key={product.id}
+                                                        onSelect={() => {
+                                                            addProduct(product);
+                                                            setItemsOpen(false);
+                                                        }}
+                                                    >
+                                                        {product.name} ({product.sku})
+                                                    </CommandItem>
+                                                ))}
+                                            </CommandList>
+                                        </Command>
+                                    </PopoverContent>
+                                </Popover>
+                            )}
+                        </div>
                     </div>
 
                     <div className="space-y-2">

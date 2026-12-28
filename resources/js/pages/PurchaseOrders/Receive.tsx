@@ -2,6 +2,8 @@ import ConfirmDialog from '@/components/confirm-dialog';
 import ContainerLayout from '@/components/container-layout';
 import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
+import ItemProductCell from '@/components/purchase-orders/item-product-cell';
+import ItemProductDialog from '@/components/purchase-orders/item-product-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -16,18 +18,17 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { formatDate, formatQuantity } from '@/lib/format';
 import { BreadcrumbItem } from '@/types';
-import { Location, PurchaseOrder, PurchaseOrderItem } from '@/types/resources';
+import { AssignableProduct, ItemProductAbilities, Location, ProductType, PurchaseOrder, PurchaseOrderItem } from '@/types/resources';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { format } from 'date-fns';
 import { ChevronDownIcon } from 'lucide-react';
-import { SubmitEventHandler, useEffect, useState } from 'react';
+import { SubmitEventHandler, useState } from 'react';
 
 /**
  * One line of the receive form. `quantity_received` is the amount being received now, not the running total.
  */
 type ReceiveFormItem = {
-    id: number;
-    product_id: number;
+    purchase_order_item_id: number;
     quantity_received: number;
     location_id: number | null;
 };
@@ -36,9 +37,11 @@ const outstandingQuantity = (item: PurchaseOrderItem): number => Math.max(0, ite
 
 const isFullyReceived = (item: PurchaseOrderItem): boolean => outstandingQuantity(item) === 0;
 
+/** An unregistered item needs a product before it can be received. */
+const isReceivable = (item: PurchaseOrderItem): boolean => item.product_id !== null;
+
 const withOutstandingQuantity = (item: PurchaseOrderItem): ReceiveFormItem => ({
-    id: item.id,
-    product_id: item.product_id,
+    purchase_order_item_id: item.id,
     quantity_received: outstandingQuantity(item),
     location_id: item.location_id ?? null,
 });
@@ -48,12 +51,20 @@ export default function Receive({
     locations,
     receiveAll,
     suggestedReceiveNumber,
+    can,
+    assignableProducts,
+    productTypes,
 }: {
     purchaseOrder: PurchaseOrder;
     locations: Location[];
     receiveAll: boolean;
     suggestedReceiveNumber: string;
+    can: ItemProductAbilities;
+    assignableProducts?: AssignableProduct[];
+    productTypes?: ProductType[];
 }) {
+    const receivableItems = (purchaseOrder.items ?? []).filter((item) => isReceivable(item) && !isFullyReceived(item));
+
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Purchase Order (PO)', href: route('purchase-orders.index') },
         { title: `PO ${purchaseOrder.po_number}`, href: route('purchase-orders.show', purchaseOrder.id) },
@@ -64,11 +75,12 @@ export default function Receive({
         receive_order_number: suggestedReceiveNumber,
         reference_number: '',
         receive_date: format(new Date(), 'yyyy-MM-dd'),
-        items: [] as ReceiveFormItem[],
+        items: receiveAll ? receivableItems.map(withOutstandingQuantity) : ([] as ReceiveFormItem[]),
         notes: '',
     });
 
     const [overrideOpen, setOverrideOpen] = useState(false);
+    const [itemToRegister, setItemToRegister] = useState<PurchaseOrderItem | null>(null);
 
     const receiveItemsHandler: SubmitEventHandler = (e) => {
         e.preventDefault();
@@ -81,18 +93,13 @@ export default function Receive({
         post(route('purchase-orders.process-receive', purchaseOrder.id));
     };
 
-    const receivableItems = (purchaseOrder.items ?? []).filter((item) => !isFullyReceived(item));
-
-    useEffect(() => {
-        if (receiveAll) {
-            setData('items', (purchaseOrder.items ?? []).filter((item) => !isFullyReceived(item)).map(withOutstandingQuantity));
-        }
-    }, [receiveAll, purchaseOrder.items, setData]);
-
-    const selectedLine = (item: PurchaseOrderItem) => data.items.find((line) => line.id === item.id);
+    const selectedLine = (item: PurchaseOrderItem) => data.items.find((line) => line.purchase_order_item_id === item.id);
 
     const toggleSelectedItem = (item: PurchaseOrderItem, checked: boolean | string) => {
-        setData('items', checked ? [...data.items, withOutstandingQuantity(item)] : data.items.filter((line) => line.id !== item.id));
+        setData(
+            'items',
+            checked ? [...data.items, withOutstandingQuantity(item)] : data.items.filter((line) => line.purchase_order_item_id !== item.id),
+        );
     };
 
     const allReceivableSelected = receivableItems.length > 0 && receivableItems.every((item) => selectedLine(item) !== undefined);
@@ -106,7 +113,7 @@ export default function Receive({
     const updateLine = (item: PurchaseOrderItem, changes: Partial<ReceiveFormItem>) => {
         setData((previous) => ({
             ...previous,
-            items: previous.items.map((line) => (line.id === item.id ? { ...line, ...changes } : line)),
+            items: previous.items.map((line) => (line.purchase_order_item_id === item.id ? { ...line, ...changes } : line)),
         }));
     };
 
@@ -245,20 +252,25 @@ export default function Receive({
                                     {purchaseOrder.items?.map((item, index) => {
                                         const line = selectedLine(item);
                                         const problem = line ? lineProblem(item, line) : null;
-                                        const lineIndex = data.items.findIndex((selected) => selected.id === item.id);
+                                        const lineIndex = data.items.findIndex((selected) => selected.purchase_order_item_id === item.id);
 
                                         return (
                                             <TableRow key={item.id} className={isFullyReceived(item) ? 'text-muted-foreground' : undefined}>
                                                 <TableCell>
                                                     <Checkbox
-                                                        aria-label={`Receive ${item.product?.name}`}
+                                                        aria-label={`Receive ${item.product?.name ?? item.item_name}`}
                                                         checked={line !== undefined}
+                                                        disabled={!isReceivable(item)}
                                                         onCheckedChange={(checked) => toggleSelectedItem(item, checked)}
                                                     />
                                                 </TableCell>
                                                 <TableCell>
-                                                    <div className="font-medium">{item.product?.name}</div>
-                                                    <div className="text-muted-foreground text-xs">{item.product?.sku}</div>
+                                                    <ItemProductCell
+                                                        item={item}
+                                                        isLocked={Number(item.quantity_received ?? 0) > 0}
+                                                        can={can}
+                                                        onChooseProduct={setItemToRegister}
+                                                    />
                                                     {isFullyReceived(item) && (
                                                         <Badge variant="secondary" className="mt-1">
                                                             Sudah diterima semua
@@ -266,7 +278,7 @@ export default function Receive({
                                                     )}
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">
-                                                    {formatQuantity(item.quantity, item.product?.unit)}
+                                                    {formatQuantity(item.quantity, item.product?.unit ?? item.unit)}
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">
                                                     {formatQuantity(item.quantity_received ?? 0)}
@@ -406,6 +418,13 @@ export default function Receive({
                         </ConfirmDialog>
                     </div>
                 </form>
+                <ItemProductDialog
+                    item={itemToRegister}
+                    onClose={() => setItemToRegister(null)}
+                    can={can}
+                    assignableProducts={assignableProducts}
+                    productTypes={productTypes}
+                />
             </ContainerLayout>
         </AppLayout>
     );

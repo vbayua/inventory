@@ -7,9 +7,11 @@ use App\Http\Requests\StorePurchaseOrderRequest;
 use App\Http\Requests\UpdatePurchaseOrderRequest;
 use App\Models\Location;
 use App\Models\Product;
+use App\Models\ProductType;
 use App\Models\PurchaseOrder;
 use App\Models\QcInspection;
 use App\Models\Supplier;
+use App\Models\Unit;
 use App\Rules\Permissions\PurchaseOrderPermissions;
 use App\Service\StockOperationService;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +21,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Inertia\OptionalProp;
 use Inertia\Response;
 
 class PurchaseOrderController extends Controller
@@ -44,6 +47,8 @@ class PurchaseOrderController extends Controller
         return Inertia::render('PurchaseOrders/Create', [
             'suppliers' => $suppliers,
             'products' => Product::all(),
+            'units' => Unit::select('name')->get(),
+            'productTypes' => ProductType::select('id', 'name')->get(),
             'selectedSupplierId' => $request->integer('supplier_id') ?: null,
         ]);
     }
@@ -53,7 +58,7 @@ class PurchaseOrderController extends Controller
         // dd($request->all());
         $purchaseOrder = PurchaseOrder::create($request->except('items'));
 
-        foreach ($request->items as $item) {
+        foreach ($request->validated('items') as $item) {
             $item['purchase_order_id'] = $purchaseOrder->id;
             $purchaseOrder->items()->create($item);
         }
@@ -80,7 +85,9 @@ class PurchaseOrderController extends Controller
         return Inertia::render('PurchaseOrders/Show', [
             'purchaseOrder' => $purchaseOrder,
             'receiveOrders' => $receiveOrders,
+            ...$this->itemProductProps($purchaseOrder),
             'can' => [
+                ...$this->itemProductAbilities($purchaseOrder),
                 'close' => Auth::user()->can('close', $purchaseOrder),
                 'cancel' => Auth::user()->can('cancel', $purchaseOrder),
                 'reopen' => Auth::user()->can('reopen', $purchaseOrder),
@@ -102,7 +109,7 @@ class PurchaseOrderController extends Controller
         }
 
         $purchaseOrder->load(
-            'items:id,purchase_order_id,price,quantity,product_id',
+            'items:id,purchase_order_id,price,quantity,product_id,item_name,unit,expected_product_type_id',
             'items.product:id,name,sku,unit,product_type_id',
             'items.product.productType:id,default_location_id',
             'items.product.productType.defaultLocation:id,name',
@@ -113,6 +120,11 @@ class PurchaseOrderController extends Controller
 
         foreach ($purchaseOrder->items as $item) {
             $item->quantity_received = $item->getQuantityReceivedAttribute();
+
+            if (! $item->product) {
+                continue; // An unregistered item cannot be received yet, but does not block the other lines
+            }
+
             if (! $item->product->productType || ! $item->product->productType->defaultLocation) {
                 return redirect()->route('purchase-orders.show', $purchaseOrder)
                     ->with('error', "Default location is not set for the product type of product '{$item->product->name}'. Please set a default location before receiving this purchase order.");
@@ -126,7 +138,36 @@ class PurchaseOrderController extends Controller
             'locations' => Location::with('warehouse:id,name')->get(),
             'receiveAll' => $receiveAll,
             'suggestedReceiveNumber' => $purchaseOrder->nextReceiveNumber(),
+            ...$this->itemProductProps($purchaseOrder),
+            'can' => $this->itemProductAbilities($purchaseOrder),
         ]);
+    }
+
+    /**
+     * Choices for the dialog that gives an unregistered item its product, loaded when it opens.
+     *
+     * @return array<string, OptionalProp>
+     */
+    private function itemProductProps(PurchaseOrder $purchaseOrder): array
+    {
+        return [
+            'assignableProducts' => Inertia::optional(fn () => Product::select('id', 'name', 'sku', 'unit', 'product_type_id')
+                ->withExists(['suppliers as linked_to_supplier' => fn ($query) => $query->whereKey($purchaseOrder->supplier_id)])
+                ->orderBy('name')
+                ->get()),
+            'productTypes' => Inertia::optional(fn () => ProductType::select('id', 'name', 'type_code')->get()),
+        ];
+    }
+
+    /**
+     * @return array{assignProduct: bool, registerProduct: bool}
+     */
+    private function itemProductAbilities(PurchaseOrder $purchaseOrder): array
+    {
+        return [
+            'assignProduct' => Auth::user()->can('update', $purchaseOrder),
+            'registerProduct' => Auth::user()->can('create', Product::class),
+        ];
     }
 
     public function receiveStore(ReceiveOrderStoreRequest $request, PurchaseOrder $purchaseOrder, StockOperationService $stockOperationService): RedirectResponse
@@ -155,10 +196,10 @@ class PurchaseOrderController extends Controller
             ]);
 
             foreach ($receiveOrder['items'] as $item) {
-                $purchaseOrderItem = $purchaseOrder->items()->where('product_id', $item['product_id'])->first();
+                $purchaseOrderItem = $purchaseOrder->items()->find($item['purchase_order_item_id']);
 
                 if (! $purchaseOrderItem) {
-                    continue; // Skip if the product is not part of the purchase order
+                    continue; // Skip if the line was removed from the purchase order
                 }
 
                 $quantityToReceive = $item['quantity_received'];

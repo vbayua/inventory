@@ -8,6 +8,7 @@ use App\Http\Controllers\OperationController;
 use App\Http\Controllers\PartnerController;
 use App\Http\Controllers\ProductionOrderController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\PurchaseOrderItemProductController;
 use App\Http\Controllers\QcChecklistController;
 use App\Http\Controllers\QcInspectionController;
 use App\Http\Controllers\ReceiveOrderController;
@@ -107,6 +108,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('/{purchase_order}/cancel', [PurchaseOrderController::class, 'cancelPurchaseOrder'])->name('purchase-orders.cancel');
         Route::get('/{purchase_order}/receive', [PurchaseOrderController::class, 'receive'])->name('purchase-orders.receive');
         Route::post('/{purchase_order}/receive', [PurchaseOrderController::class, 'receiveStore'])->name('purchase-orders.process-receive');
+        Route::post('/{purchase_order}/items/{item}/product', [PurchaseOrderItemProductController::class, 'store'])->scopeBindings()->name('purchase-orders.items.product.register');
+        Route::put('/{purchase_order}/items/{item}/product', [PurchaseOrderItemProductController::class, 'update'])->scopeBindings()->name('purchase-orders.items.product.assign');
     });
 
     Route::prefix('receive-orders')->group(function () {

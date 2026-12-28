@@ -206,7 +206,13 @@ export interface OperationDetail {
 export interface PurchaseOrderItem {
     id: number;
     purchase_order_id: number;
-    product_id: number;
+    /** Null while the item is unregistered. */
+    product_id: number | null;
+    /** The name it was ordered under, set only when it was ordered without a product. */
+    item_name?: string | null;
+    /** Set only when it was ordered without a product; otherwise the product's unit applies. */
+    unit?: string | null;
+    expected_product_type_id?: number | null;
     location_id: number;
     quantity: number;
     price: number;
@@ -219,6 +225,21 @@ export interface PurchaseOrderItem {
     /** Total received across all receive orders, from `withSum` on the PO detail page. */
     received_quantity?: number | null;
     receive_order_items?: ReceiveOrderItem[];
+}
+
+/** A product offered for an unregistered purchase order item. */
+export interface AssignableProduct {
+    id: number;
+    name: string;
+    sku: string;
+    unit: string;
+    product_type_id?: number;
+    linked_to_supplier: boolean;
+}
+
+export interface ItemProductAbilities {
+    assignProduct: boolean;
+    registerProduct: boolean;
 }
 
 export interface PurchaseOrder {
