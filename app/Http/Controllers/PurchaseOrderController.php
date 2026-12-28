@@ -94,6 +94,10 @@ class PurchaseOrderController extends Controller
 
     public function receive(PurchaseOrder $purchaseOrder, Request $request): Response|RedirectResponse
     {
+        if (! $purchaseOrder->canBeReceived()) {
+            return $this->redirectNotReceivable($purchaseOrder);
+        }
+
         $purchaseOrder->load(
             'items:id,purchase_order_id,price,quantity,product_id',
             'items.product:id,name,sku,unit,product_type_id',
@@ -133,10 +137,10 @@ class PurchaseOrderController extends Controller
             // order waits here and then sees this one's committed quantities.
             $purchaseOrder = PurchaseOrder::whereKey($purchaseOrder->getKey())->lockForUpdate()->firstOrFail();
 
-            $overReceivedLines = $purchaseOrder->overReceivedLines($receiveOrder['items']);
+            if (! $purchaseOrder->canBeReceived()) {
+                DB::rollBack();
 
-            if ($overReceivedLines !== []) {
-                throw ValidationException::withMessages($overReceivedLines);
+                return $this->redirectNotReceivable($purchaseOrder);
             }
 
             $newReceiveOrder = $purchaseOrder->receive_orders()->create([
@@ -207,6 +211,12 @@ class PurchaseOrderController extends Controller
 
         return redirect()->route('receive-orders.show', $newReceiveOrder)
             ->with('success', "Items received. {$inspectionCount} item(s) are waiting for QC inspection.");
+    }
+
+    private function redirectNotReceivable(PurchaseOrder $purchaseOrder): RedirectResponse
+    {
+        return redirect()->route('purchase-orders.show', $purchaseOrder)
+            ->with('error', 'This purchase order is completed or cancelled and can no longer receive items.');
     }
 
     public function closePurchaseOrder(PurchaseOrder $purchaseOrder): RedirectResponse

@@ -718,25 +718,32 @@ describe('Receiving Purchase Orders', function () {
             ];
         }
 
-        test('rejects receiving more than the outstanding quantity', function () {
+        test('accepts receiving more than the outstanding quantity', function () {
             $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
             $poItem = $po->items->first();
-            $earlierReceipt = ReceiveOrder::create([
-                'purchase_order_id' => $po->id,
-                'receive_number' => 'RCV-EARLIER',
-                'receive_date' => now()->toDateString(),
-            ]);
-            ReceiveOrderItem::create([
-                'receive_order_id' => $earlierReceipt->id,
-                'purchase_order_item_id' => $poItem->id,
-                'quantity_received' => 30,
-            ]);
+            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 30]]));
 
             asAdmin()
                 ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 21]]))
-                ->assertSessionHasErrors(['items.0.quantity_received' => 'Only 20 left to receive for this item (ordered 50, already received 30).']);
+                ->assertSessionHasNoErrors();
 
-            expect(ReceiveOrder::where('purchase_order_id', $po->id)->count())->toBe(1);
+            expect($poItem->fresh()->quantity_received)->toBe(51)
+                ->and($poItem->fresh()->status)->toBe('received')
+                ->and($po->fresh()->status)->toBe('received');
+        });
+
+        test('accepts receiving more items after the order is fully received', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $poItem = $po->items->first();
+            asAdmin()->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 50]]));
+            expect($po->fresh()->status)->toBe('received');
+
+            asAdmin()
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 5]]))
+                ->assertSessionHasNoErrors();
+
+            expect($poItem->fresh()->quantity_received)->toBe(55)
+                ->and($po->fresh()->status)->toBe('received');
         });
 
         test('accepts receiving exactly the outstanding quantity', function () {
@@ -750,38 +757,49 @@ describe('Receiving Purchase Orders', function () {
             expect($poItem->fresh()->quantity_received)->toBe(50);
         });
 
-        test('rejects a receipt that a concurrent receipt pushes past the ordered quantity', function () {
+        test('refuses receipts once the order is closed', function (string $status) {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $po->update(['status' => $status]);
+
+            asAdmin()
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$po->items->first()->product_id, 10]]))
+                ->assertRedirect(route('purchase-orders.show', $po))
+                ->assertSessionHas('error');
+
+            expect($po->receive_orders()->exists())->toBeFalse()
+                ->and($po->fresh()->status)->toBe($status);
+        })->with(['completed', 'cancelled']);
+
+        test('refuses a receipt when the order is completed while the request is in flight', function () {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            app()->afterResolving(ReceiveOrderStoreRequest::class, fn () => PurchaseOrder::whereKey($po->id)->update(['status' => 'completed']));
+
+            asAdmin()
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$po->items->first()->product_id, 10]]))
+                ->assertSessionHas('error');
+
+            expect($po->receive_orders()->exists())->toBeFalse();
+        });
+
+        test('redirects away from the receive page once the order is closed', function (string $status) {
+            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
+            $po->update(['status' => $status]);
+
+            asAdmin()
+                ->get(route('purchase-orders.receive', $po))
+                ->assertRedirect(route('purchase-orders.show', $po))
+                ->assertSessionHas('error');
+        })->with(['completed', 'cancelled']);
+
+        test('adds up repeated lines for the same product', function () {
             $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
             $poItem = $po->items->first();
 
-            app()->afterResolving(ReceiveOrderStoreRequest::class, function () use ($po, $poItem) {
-                $concurrentReceipt = ReceiveOrder::create([
-                    'purchase_order_id' => $po->id,
-                    'receive_number' => 'RCV-CONCURRENT',
-                    'receive_date' => now()->toDateString(),
-                ]);
-                ReceiveOrderItem::create([
-                    'receive_order_id' => $concurrentReceipt->id,
-                    'purchase_order_item_id' => $poItem->id,
-                    'quantity_received' => 40,
-                ]);
-            });
-
             asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 50]]))
-                ->assertSessionHasErrors(['items.0.quantity_received' => 'Only 10 left to receive for this item (ordered 50, already received 40).']);
+                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$poItem->product_id, 30], [$poItem->product_id, 30]]))
+                ->assertSessionHasNoErrors();
 
-            expect(ReceiveOrder::where('purchase_order_id', $po->id)->pluck('receive_number')->all())->toBe(['RCV-CONCURRENT']);
-        });
-
-        test('counts repeated lines for the same product together', function () {
-            $po = createPersistedPO(itemCount: 1, qty: 50)['po'];
-            $productId = $po->items->first()->product_id;
-
-            asAdmin()
-                ->post(route('purchase-orders.process-receive', $po), receivePayload($po, [[$productId, 30], [$productId, 30]]))
-                ->assertSessionHasErrors('items.1.quantity_received')
-                ->assertSessionDoesntHaveErrors('items.0.quantity_received');
+            expect($poItem->fresh()->quantity_received)->toBe(60);
         });
 
         test('generates the receive number from the PO number when left blank', function () {

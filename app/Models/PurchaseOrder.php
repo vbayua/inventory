@@ -41,6 +41,14 @@ class PurchaseOrder extends Model
     }
 
     /**
+     * An order keeps accepting receipts, even past its ordered quantity, until it is completed or cancelled.
+     */
+    public function canBeReceived(): bool
+    {
+        return ! in_array($this->status, ['completed', 'cancelled'], true);
+    }
+
+    /**
      * Find the requested receive lines that would take a purchase order line past its ordered quantity.
      * Repeated lines for the same product count together. Products not on this order are ignored.
      *

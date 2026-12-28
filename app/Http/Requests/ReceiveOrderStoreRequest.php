@@ -47,9 +47,7 @@ class ReceiveOrderStoreRequest extends FormRequest
      */
     public function after(): array
     {
-        return [
-            fn (Validator $validator) => $this->validateQuantitiesWithinOutstanding($validator),
-        ];
+        return [];
     }
 
     /**

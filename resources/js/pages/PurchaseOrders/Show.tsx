@@ -109,9 +109,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
 
     const orderTotal = purchaseOrder.items?.reduce((total, item) => total + item.quantity * item.price, 0) ?? 0;
 
-    const hasOutstanding = (purchaseOrder.items ?? []).some((item) => receivedQuantity(item) < item.quantity);
-    const canReceive = hasOutstanding && !['cancelled', 'completed'].includes(purchaseOrder.status);
-    const canClose = !['cancelled', 'completed'].includes(purchaseOrder.status);
+    const isOpen = !['cancelled', 'completed'].includes(purchaseOrder.status);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -123,7 +121,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                     description={purchaseOrder.supplier?.partner?.name}
                     actions={
                         <ButtonGroup>
-                            {canReceive && (
+                            {isOpen && (
                                 <Button size="sm" asChild>
                                     <Link href={route('purchase-orders.receive', { purchase_order: purchaseOrder.id, receive_all: true })}>
                                         <FilePenIcon />
@@ -145,7 +143,7 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
                                                 Ekspor PDF
                                             </a>
                                         </DropdownMenuItem>
-                                        {canClose && (
+                                        {isOpen && (
                                             <DropdownMenuItem onSelect={() => setCloseDialogOpen(true)}>
                                                 <CheckIcon className="mr-2 h-4 w-4" />
                                                 Tandai Selesai

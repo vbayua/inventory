@@ -1,3 +1,4 @@
+import ConfirmDialog from '@/components/confirm-dialog';
 import ContainerLayout from '@/components/container-layout';
 import InputError from '@/components/input-error';
 import PageHeader from '@/components/page-header';
@@ -67,8 +68,15 @@ export default function Receive({
         notes: '',
     });
 
+    const [overrideOpen, setOverrideOpen] = useState(false);
+
     const receiveItemsHandler: SubmitEventHandler = (e) => {
         e.preventDefault();
+
+        if (overriddenLines.length > 0) {
+            setOverrideOpen(true);
+            return;
+        }
 
         post(route('purchase-orders.process-receive', purchaseOrder.id));
     };
@@ -87,10 +95,12 @@ export default function Receive({
         setData('items', checked ? [...data.items, withOutstandingQuantity(item)] : data.items.filter((line) => line.id !== item.id));
     };
 
-    const allReceivableSelected = receivableItems.length > 0 && data.items.length === receivableItems.length;
+    const allReceivableSelected = receivableItems.length > 0 && receivableItems.every((item) => selectedLine(item) !== undefined);
 
     const toggleAllCheckbox = () => {
-        setData('items', allReceivableSelected ? [] : receivableItems.map(withOutstandingQuantity));
+        const unselectedItems = receivableItems.filter((item) => selectedLine(item) === undefined);
+
+        setData('items', allReceivableSelected ? [] : [...data.items, ...unselectedItems.map(withOutstandingQuantity)]);
     };
 
     const updateLine = (item: PurchaseOrderItem, changes: Partial<ReceiveFormItem>) => {
@@ -105,10 +115,6 @@ export default function Receive({
             return 'Isi minimal 1.';
         }
 
-        if (line.quantity_received > outstandingQuantity(item)) {
-            return `Sisa yang bisa diterima hanya ${formatQuantity(outstandingQuantity(item))}.`;
-        }
-
         if (!line.location_id) {
             return 'Pilih lokasi.';
         }
@@ -121,6 +127,20 @@ export default function Receive({
 
         return line !== undefined && lineProblem(item, line) !== null;
     });
+
+    /** Selected lines that take the item past its ordered quantity, with the total received after this receipt. */
+    const overriddenLines = (purchaseOrder.items ?? []).flatMap((item) => {
+        const line = selectedLine(item);
+
+        if (line === undefined || line.quantity_received <= outstandingQuantity(item)) {
+            return [];
+        }
+
+        const alreadyReceived = Number(item.quantity_received ?? 0);
+
+        return [{ item, alreadyReceived, receivingNow: line.quantity_received, totalReceived: alreadyReceived + line.quantity_received }];
+    });
+
     const totalUnits = data.items.reduce((total, line) => total + (line.quantity_received || 0), 0);
 
     const [openLocationIndex, setOpenLocationIndex] = useState<number | null>(null);
@@ -145,6 +165,7 @@ export default function Receive({
                 />
                 <form onSubmit={receiveItemsHandler} className="space-y-6">
                     <Card>
+                        <CardHeader></CardHeader>
                         <CardContent className="grid gap-4 md:grid-cols-3">
                             <div className="space-y-2">
                                 <Label htmlFor="receive_order_number">No. Penerimaan</Label>
@@ -232,7 +253,6 @@ export default function Receive({
                                                     <Checkbox
                                                         aria-label={`Receive ${item.product?.name}`}
                                                         checked={line !== undefined}
-                                                        disabled={isFullyReceived(item)}
                                                         onCheckedChange={(checked) => toggleSelectedItem(item, checked)}
                                                     />
                                                 </TableCell>
@@ -259,7 +279,6 @@ export default function Receive({
                                                         <Input
                                                             type="number"
                                                             min={1}
-                                                            max={outstandingQuantity(item)}
                                                             value={line.quantity_received || ''}
                                                             aria-invalid={problem !== null}
                                                             className="text-right"
@@ -351,6 +370,40 @@ export default function Receive({
                         <Button type="submit" disabled={processing || data.items.length === 0 || hasLineProblems}>
                             Terima Barang
                         </Button>
+                        <ConfirmDialog
+                            title="Terima melebihi jumlah pesanan?"
+                            description="Jumlah diterima untuk item berikut akan melebihi jumlah yang dipesan. Pastikan jumlahnya sudah benar."
+                            confirmLabel="Ya, Terima Barang"
+                            cancelLabel="Periksa Lagi"
+                            open={overrideOpen}
+                            onConfirm={() => {
+                                post(route('purchase-orders.process-receive', purchaseOrder.id));
+                                setOverrideOpen(false);
+                            }}
+                            onOpenChange={(open) => setOverrideOpen(open)}
+                        >
+                            <ul className="max-h-64 divide-y overflow-y-auto rounded-md border text-sm">
+                                {overriddenLines.map(({ item, alreadyReceived, receivingNow, totalReceived }) => (
+                                    <li key={item.id} className="flex items-start justify-between gap-4 p-3">
+                                        <div>
+                                            <div className="font-medium">{item.product?.name}</div>
+                                            <div className="text-muted-foreground text-xs">{item.product?.sku}</div>
+                                        </div>
+                                        <div className="text-right tabular-nums">
+                                            <div>
+                                                Dipesan {formatQuantity(item.quantity)} →{' '}
+                                                <span className="font-medium">Diterima {formatQuantity(totalReceived, item.product?.unit)}</span>
+                                            </div>
+                                            {alreadyReceived > 0 && (
+                                                <div className="text-muted-foreground text-xs">
+                                                    Sudah diterima {formatQuantity(alreadyReceived)} + sekarang {formatQuantity(receivingNow)}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </ConfirmDialog>
                     </div>
                 </form>
             </ContainerLayout>
