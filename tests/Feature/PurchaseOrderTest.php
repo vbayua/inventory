@@ -1351,6 +1351,255 @@ describe('Registering and Assigning Unregistered Items', function () {
 });
 
 // ===========================================================================
+// SECTION: Receiving a set by its parts
+// ===========================================================================
+describe('Breaking Down Sets', function () {
+    beforeEach(function () {
+        ProductType::where('type_code', 'PP')->update(['default_location_id' => Location::factory()->create()->id]);
+        $this->set = PurchaseOrderItem::factory()->unregistered()->create(['item_name' => 'Set Botol Parfum', 'unit' => 'set', 'quantity' => 100, 'price' => 5000]);
+        $this->purchaseOrder = $this->set->purchaseOrder;
+        $this->partsUrl = route('purchase-orders.items.parts.store', [$this->purchaseOrder, $this->set]);
+        $this->cap = productWithSupplier(['unit' => 'pcs', 'product_type_id' => 2, 'name' => 'Cap']);
+        $this->sticker = ['item_name' => 'Sticker', 'unit' => 'pcs', 'expected_product_type_id' => 5, 'quantity_per_set' => 2];
+    });
+
+    /**
+     * @param  array<int, array{0: PurchaseOrderItem, 1: int}>  $lines
+     * @return array<string, mixed>
+     */
+    function receiptOfParts(PurchaseOrder $purchaseOrder, array $lines): array
+    {
+        return [
+            'purchase_order_id' => $purchaseOrder->id,
+            'receive_date' => now()->toDateString(),
+            'items' => array_map(fn (array $line) => [
+                'purchase_order_item_id' => $line[0]->id,
+                'quantity_received' => $line[1],
+                'location_id' => Location::first()->id,
+            ], $lines),
+        ];
+    }
+
+    test('breaks a set down into registered products and unregistered items', function () {
+        asAdmin()
+            ->post($this->partsUrl, ['parts' => [['product_id' => $this->cap->id, 'quantity_per_set' => 1, 'price' => 700], $this->sticker]])
+            ->assertSessionHasNoErrors();
+
+        [$cap, $sticker] = $this->set->parts()->orderBy('id')->get()->all();
+        expect($cap->product_id)->toBe($this->cap->id)
+            ->and($cap->quantity)->toBe(100)
+            ->and($cap->purchase_order_id)->toBe($this->purchaseOrder->id)
+            ->and($sticker->product_id)->toBeNull()
+            ->and($sticker->item_name)->toBe('Sticker')
+            ->and($sticker->expected_product_type_id)->toBe(5)
+            ->and($sticker->quantity)->toBe(200)
+            ->and($sticker->price)->toEqual(0);
+        assertDatabaseHas('products_suppliers', [
+            'product_id' => $this->cap->id,
+            'supplier_id' => $this->purchaseOrder->supplier_id,
+            'price' => 700,
+        ]);
+    });
+
+    test('breaks down a set that was ordered as a registered product', function () {
+        $set = PurchaseOrderItem::factory()->for($this->purchaseOrder)->create(['quantity' => 5]);
+
+        asAdmin()
+            ->post(route('purchase-orders.items.parts.store', [$this->purchaseOrder, $set]), ['parts' => [$this->sticker]])
+            ->assertSessionHasNoErrors();
+
+        expect($set->parts()->sole()->quantity)->toBe(10);
+    });
+
+    test('refuses a part that is incomplete', function (array $part, string $field) {
+        asAdmin()->post($this->partsUrl, ['parts' => [$part]])->assertSessionHasErrors("parts.0.{$field}");
+
+        expect($this->set->parts()->exists())->toBeFalse();
+    })->with([
+        'no product and no name' => [['quantity_per_set' => 1], 'product_id'],
+        'no unit' => [['item_name' => 'Sticker', 'quantity_per_set' => 1], 'unit'],
+        'no quantity' => [['item_name' => 'Sticker', 'unit' => 'pcs'], 'quantity_per_set'],
+    ]);
+
+    test('refuses a product that cannot be received as a part', function (array $attributes) {
+        $product = productWithSupplier(['product_type_id' => 2, ...$attributes]);
+
+        asAdmin()
+            ->post($this->partsUrl, ['parts' => [['product_id' => $product->id, 'quantity_per_set' => 1]]])
+            ->assertSessionHasErrors('parts.0.product_id');
+
+        expect($this->set->parts()->exists())->toBeFalse();
+    })->with([
+        'inactive' => [['is_active' => false]],
+        'type without a default location' => [['product_type_id' => 3]],
+    ]);
+
+    test('saves no part when one of them is refused', function () {
+        $unusable = productWithSupplier(['product_type_id' => 3]);
+
+        asAdmin()
+            ->post($this->partsUrl, ['parts' => [$this->sticker, ['product_id' => $unusable->id, 'quantity_per_set' => 1]]])
+            ->assertSessionHasErrors('parts.1.product_id');
+
+        expect($this->set->parts()->exists())->toBeFalse();
+    });
+
+    test('refuses to break down a part, a received item or an item of a closed order', function (string $case) {
+        $part = PurchaseOrderItem::factory()->for($this->purchaseOrder)->create(['parent_item_id' => $this->set->id]);
+        $item = $case === 'part' ? $part : PurchaseOrderItem::factory()->for($this->purchaseOrder)->create(['product_id' => $this->cap->id]);
+        if ($case === 'received item') {
+            asAdmin()->post(route('purchase-orders.process-receive', $this->purchaseOrder), receiptOfParts($this->purchaseOrder, [[$item, 1]]))->assertSessionHasNoErrors();
+        }
+        if ($case === 'closed order') {
+            $this->purchaseOrder->update(['status' => 'completed']);
+        }
+
+        asAdmin()
+            ->post(route('purchase-orders.items.parts.store', [$this->purchaseOrder, $item]), ['parts' => [$this->sticker]])
+            ->assertSessionHasErrors('item');
+
+        expect($item->parts()->exists())->toBeFalse();
+    })->with(['part', 'received item', 'closed order']);
+
+    test('needs purchase_order.update to add and remove parts', function () {
+        $part = PurchaseOrderItem::factory()->for($this->purchaseOrder)->create(['parent_item_id' => $this->set->id]);
+        $partUrl = route('purchase-orders.items.parts.destroy', [$this->purchaseOrder, $this->set, $part]);
+
+        asRoleWith(['purchase_order.view'])->post($this->partsUrl, ['parts' => [$this->sticker]])->assertForbidden();
+        asRoleWith(['purchase_order.view'])->delete($partUrl)->assertForbidden();
+        expect($this->set->parts()->count())->toBe(1);
+
+        asRoleWith(['purchase_order.update'])->delete($partUrl)->assertSessionHasNoErrors();
+        asRoleWith(['purchase_order.update'])->post($this->partsUrl, ['parts' => [$this->sticker]])->assertSessionHasNoErrors();
+        expect($this->set->parts()->sole()->item_name)->toBe('Sticker');
+    });
+
+    test('returns 404 when removing a part of another set', function () {
+        $otherPart = PurchaseOrderItem::factory()->for($this->purchaseOrder)->create();
+
+        asAdmin()
+            ->delete(route('purchase-orders.items.parts.destroy', [$this->purchaseOrder, $this->set, $otherPart]))
+            ->assertNotFound();
+    });
+
+    test('registers and assigns products for parts, but not for the set', function () {
+        asAdmin()->post($this->partsUrl, ['parts' => [['item_name' => 'Spray', 'unit' => 'pcs', 'quantity_per_set' => 1]]]);
+        $assignment = ['product_id' => $this->cap->id, 'expected_product_type_id' => null];
+
+        asAdmin()
+            ->put(route('purchase-orders.items.product.assign', [$this->purchaseOrder, $this->set]), $assignment)
+            ->assertSessionHasErrors('item');
+        asAdmin()
+            ->put(route('purchase-orders.items.product.assign', [$this->purchaseOrder, $this->set->parts()->sole()]), $assignment)
+            ->assertSessionHasNoErrors();
+
+        expect($this->set->parts()->sole()->product_id)->toBe($this->cap->id)
+            ->and($this->set->fresh()->product_id)->toBeNull();
+    });
+
+    test('refuses to receive a set that has parts', function () {
+        $this->set->update(['product_id' => $this->cap->id]);
+        PurchaseOrderItem::factory()->for($this->purchaseOrder)->create(['parent_item_id' => $this->set->id]);
+
+        asAdmin()
+            ->post(route('purchase-orders.process-receive', $this->purchaseOrder), receiptOfParts($this->purchaseOrder, [[$this->set, 1]]))
+            ->assertSessionHasErrors('items.0.purchase_order_item_id');
+
+        expect(ReceiveOrder::count())->toBe(0);
+    });
+
+    test('refuses a receipt when the item is broken down while the request is in flight', function () {
+        $this->set->update(['product_id' => $this->cap->id]);
+        app()->afterResolving(ReceiveOrderStoreRequest::class, fn () => PurchaseOrderItem::factory()->for($this->purchaseOrder)->create(['parent_item_id' => $this->set->id]));
+
+        asAdmin()
+            ->post(route('purchase-orders.process-receive', $this->purchaseOrder), receiptOfParts($this->purchaseOrder, [[$this->set, 1]]))
+            ->assertSessionHasErrors('items');
+
+        expect(ReceiveOrder::count())->toBe(0);
+    });
+
+    test('follows the parts in the order status, also when parts are added and removed later', function () {
+        asAdmin()->post($this->partsUrl, ['parts' => [['product_id' => $this->cap->id, 'quantity_per_set' => 1]]]);
+        $cap = $this->set->parts()->sole();
+        $receive = fn (int $quantity) => asAdmin()
+            ->post(route('purchase-orders.process-receive', $this->purchaseOrder), receiptOfParts($this->purchaseOrder, [[$cap, $quantity]]))
+            ->assertSessionHasNoErrors();
+
+        $receive(95);
+        expect($this->purchaseOrder->fresh()->status)->toBe('partially_received');
+
+        $receive(5);
+        expect($this->purchaseOrder->fresh()->status)->toBe('received');
+
+        asAdmin()->post($this->partsUrl, ['parts' => [$this->sticker]])->assertSessionHasNoErrors();
+        expect($this->purchaseOrder->fresh()->status)->toBe('partially_received');
+
+        asAdmin()->delete(route('purchase-orders.items.parts.destroy', [$this->purchaseOrder, $this->set, $this->set->parts()->latest('id')->first()]));
+        expect($this->purchaseOrder->fresh()->status)->toBe('received');
+
+        asAdmin()
+            ->delete(route('purchase-orders.items.parts.destroy', [$this->purchaseOrder, $this->set, $cap]))
+            ->assertSessionHasErrors('item');
+        expect($this->set->parts()->sole()->id)->toBe($cap->id);
+    });
+
+    test('lists a set directly before its parts and does not need a location for the set', function () {
+        $this->set->update(['product_id' => productWithSupplier(['product_type_id' => 3])->id]);
+        $other = PurchaseOrderItem::factory()->for($this->purchaseOrder)->create(['product_id' => $this->cap->id]);
+        asAdmin()->post($this->partsUrl, ['parts' => [$this->sticker]])->assertSessionHasNoErrors();
+
+        foreach (['purchase-orders.receive', 'purchase-orders.show'] as $page) {
+            asAdmin()
+                ->get(route($page, $this->purchaseOrder))
+                ->assertInertia(fn (Assert $inertia) => $inertia
+                    ->where('purchaseOrder.items.0.id', $this->set->id)
+                    ->where('purchaseOrder.items.0.is_set', true)
+                    ->where('purchaseOrder.items.1.parent_item_id', $this->set->id)
+                    ->where('purchaseOrder.items.1.is_set', false)
+                    ->where('purchaseOrder.items.2.id', $other->id)
+                );
+        }
+    });
+
+    test('suggests the latest breakdown of the same set from the same supplier', function () {
+        $earlier = fn (string $name, int $quantityPerSet, ?int $supplierId = null) => PurchaseOrderItem::factory()
+            ->unregistered()
+            ->for(PurchaseOrder::factory()->create(['supplier_id' => $supplierId ?? $this->purchaseOrder->supplier_id]))
+            ->create(['item_name' => $name, 'quantity' => 10])
+            ->parts()
+            ->create(['purchase_order_id' => PurchaseOrder::latest('id')->value('id'), 'item_name' => 'Cap lama', 'product_id' => $this->cap->id, 'quantity' => 10 * $quantityPerSet, 'price' => 700]);
+        $earlier('Set Botol Parfum', 1);
+        $earlier('SET BOTOL PARFUM', 3);
+        $earlier('Set lain', 4);
+        $earlier('Set Botol Parfum', 5, Supplier::factory()->create()->id);
+
+        asAdmin()
+            ->get(route('purchase-orders.receive', $this->purchaseOrder))
+            ->assertInertia(fn (Assert $page) => $page->reloadOnly('previousBreakdowns', fn (Assert $reload) => $reload
+                ->has("previousBreakdowns.{$this->set->id}", 1)
+                ->where("previousBreakdowns.{$this->set->id}.0.product_id", $this->cap->id)
+                ->where("previousBreakdowns.{$this->set->id}.0.product_name", 'Cap')
+                ->where("previousBreakdowns.{$this->set->id}.0.item_name", null)
+                ->where("previousBreakdowns.{$this->set->id}.0.quantity_per_set", 3)
+            ));
+    });
+
+    test('brings the parts of a set into stock through receipt and QC approval', function () {
+        asAdmin()->post($this->partsUrl, ['parts' => [['product_id' => $this->cap->id, 'quantity_per_set' => 1]]]);
+        asAdmin()->post(route('purchase-orders.process-receive', $this->purchaseOrder), receiptOfParts($this->purchaseOrder, [[$this->set->parts()->sole(), 100]]));
+        $inspection = QcInspection::sole();
+
+        asAdmin()
+            ->post(route('qc.inspections.submit', $inspection), ['quantity_passed' => 100, 'quantity_rejected' => 0])
+            ->assertSessionHasNoErrors();
+        asAdmin()->post(route('qc.inspections.approve', $inspection))->assertSessionHas('success');
+
+        expect(Stock::where('product_id', $this->cap->id)->sum('quantity'))->toEqual(100);
+    });
+});
+
+// ===========================================================================
 // SECTION 3: Stock Creation and Update after Receiving an Order
 // ===========================================================================
 describe('Stock Creation and Update after Receiving', function () {

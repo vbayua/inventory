@@ -206,6 +206,10 @@ export interface OperationDetail {
 export interface PurchaseOrderItem {
     id: number;
     purchase_order_id: number;
+    /** The set this item is a part of. */
+    parent_item_id?: number | null;
+    /** Whether this item has parts. A set is received by its parts, never itself. */
+    is_set?: boolean;
     /** Null while the item is unregistered. */
     product_id: number | null;
     /** The name it was ordered under, set only when it was ordered without a product. */
@@ -235,6 +239,26 @@ export interface AssignableProduct {
     unit: string;
     product_type_id?: number;
     linked_to_supplier: boolean;
+}
+
+/** A part of a set as it was broken down on an earlier purchase order. */
+export interface PreviousPart {
+    product_id: number | null;
+    product_name: string | null;
+    item_name: string | null;
+    unit: string | null;
+    expected_product_type_id: number | null;
+    quantity_per_set: number;
+    price: string;
+}
+
+/** Optional Inertia props for the item product dialog, loaded while it is open. */
+export interface ItemProductOptions {
+    assignableProducts?: AssignableProduct[];
+    productTypes?: ProductType[];
+    units?: { name: string }[];
+    /** Keyed by purchase order item. Empty for an item that was never broken down before. */
+    previousBreakdowns?: Record<number, PreviousPart[]>;
 }
 
 export interface ItemProductAbilities {

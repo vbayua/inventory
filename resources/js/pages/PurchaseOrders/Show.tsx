@@ -22,7 +22,7 @@ import AppLayout from '@/layouts/app-layout';
 import { formatCurrency, formatDate, formatDateTime, formatQuantity } from '@/lib/format';
 import { putStatusChange } from '@/lib/put-status-change';
 import { BreadcrumbItem } from '@/types';
-import { AssignableProduct, ItemProductAbilities, ProductType, PurchaseOrder, PurchaseOrderItem, ReceiveOrder } from '@/types/resources';
+import { ItemProductAbilities, ItemProductOptions, PurchaseOrder, PurchaseOrderItem, ReceiveOrder } from '@/types/resources';
 import { Head, Link, router } from '@inertiajs/react';
 import { CheckIcon, File, FilePenIcon, Mail, MapPin, MoreHorizontalIcon, PenIcon, PhoneCall, RotateCcwIcon, User } from 'lucide-react';
 import { useState } from 'react';
@@ -58,6 +58,9 @@ const qcSummary = (item: PurchaseOrderItem): string => {
         .join(' · ');
 };
 
+/** What the line adds to the order total. The price of a part is already in the price of its set. */
+const orderedPrice = (item: PurchaseOrderItem): number => (item.parent_item_id ? 0 : item.quantity * item.price);
+
 const receivedQuantity = (item: PurchaseOrderItem): number => Number(item.received_quantity ?? 0);
 
 export default function Show({
@@ -66,13 +69,13 @@ export default function Show({
     can,
     assignableProducts,
     productTypes,
+    units,
+    previousBreakdowns,
 }: {
     purchaseOrder: PurchaseOrder;
     receiveOrders: ReceiveOrder[];
     can: { close: boolean; cancel: boolean; reopen: boolean } & ItemProductAbilities;
-    assignableProducts?: AssignableProduct[];
-    productTypes?: ProductType[];
-}) {
+} & ItemProductOptions) {
     breadcrumbs[1].href = `/purchase-orders/${purchaseOrder.id}`;
     const [purchaseOrderNotes, setPurchaseOrderNotes] = useState(purchaseOrder.notes ?? '');
 
@@ -107,7 +110,7 @@ export default function Show({
 
     const canCancel = can.cancel && purchaseOrder.status !== 'cancelled' && receiveOrders.length === 0;
 
-    const orderTotal = purchaseOrder.items?.reduce((total, item) => total + item.quantity * item.price, 0) ?? 0;
+    const orderTotal = purchaseOrder.items?.reduce((total, item) => total + orderedPrice(item), 0) ?? 0;
 
     const isOpen = !['cancelled', 'completed'].includes(purchaseOrder.status);
     const canClose = can.close && isOpen;
@@ -204,8 +207,7 @@ export default function Show({
                     item={itemToRegister}
                     onClose={() => setItemToRegister(null)}
                     can={can}
-                    assignableProducts={assignableProducts}
-                    productTypes={productTypes}
+                    options={{ assignableProducts, productTypes, units, previousBreakdowns }}
                 />
 
                 <div className="grid grid-cols-1 gap-6">
@@ -249,17 +251,21 @@ export default function Show({
                                                         onChooseProduct={setItemToRegister}
                                                     />
                                                 </TableCell>
-                                                <TableCell className="text-right tabular-nums">{formatCurrency(item.price)}</TableCell>
+                                                <TableCell className="text-right tabular-nums">
+                                                    {item.parent_item_id && Number(item.price) === 0 ? '-' : formatCurrency(item.price)}
+                                                </TableCell>
                                                 <TableCell className="text-right tabular-nums">
                                                     {formatQuantity(item.quantity, item.product?.unit ?? item.unit)}
                                                 </TableCell>
-                                                <TableCell className="text-right tabular-nums">{formatQuantity(receivedQuantity(item))}</TableCell>
+                                                <TableCell className="text-right tabular-nums">
+                                                    {item.is_set ? '-' : formatQuantity(receivedQuantity(item))}
+                                                </TableCell>
                                                 <TableCell className="text-right font-medium tabular-nums">
-                                                    {formatQuantity(Math.max(item.quantity - receivedQuantity(item), 0))}
+                                                    {item.is_set ? '-' : formatQuantity(Math.max(item.quantity - receivedQuantity(item), 0))}
                                                 </TableCell>
                                                 <TableCell className="text-muted-foreground text-sm whitespace-nowrap">{qcSummary(item)}</TableCell>
                                                 <TableCell className="text-right tabular-nums">
-                                                    {formatCurrency(item.quantity * item.price)}
+                                                    {item.parent_item_id ? '-' : formatCurrency(orderedPrice(item))}
                                                 </TableCell>
                                             </TableRow>
                                         ))}

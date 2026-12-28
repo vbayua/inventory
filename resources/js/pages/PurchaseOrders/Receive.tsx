@@ -18,7 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { formatDate, formatQuantity } from '@/lib/format';
 import { BreadcrumbItem } from '@/types';
-import { AssignableProduct, ItemProductAbilities, Location, ProductType, PurchaseOrder, PurchaseOrderItem } from '@/types/resources';
+import { ItemProductAbilities, ItemProductOptions, Location, PurchaseOrder, PurchaseOrderItem } from '@/types/resources';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { format } from 'date-fns';
 import { ChevronDownIcon } from 'lucide-react';
@@ -37,8 +37,8 @@ const outstandingQuantity = (item: PurchaseOrderItem): number => Math.max(0, ite
 
 const isFullyReceived = (item: PurchaseOrderItem): boolean => outstandingQuantity(item) === 0;
 
-/** An unregistered item needs a product before it can be received. */
-const isReceivable = (item: PurchaseOrderItem): boolean => item.product_id !== null;
+/** An unregistered item needs a product before it can be received. A set is received by its parts. */
+const isReceivable = (item: PurchaseOrderItem): boolean => item.product_id !== null && !item.is_set;
 
 const withOutstandingQuantity = (item: PurchaseOrderItem): ReceiveFormItem => ({
     purchase_order_item_id: item.id,
@@ -54,15 +54,15 @@ export default function Receive({
     can,
     assignableProducts,
     productTypes,
+    units,
+    previousBreakdowns,
 }: {
     purchaseOrder: PurchaseOrder;
     locations: Location[];
     receiveAll: boolean;
     suggestedReceiveNumber: string;
     can: ItemProductAbilities;
-    assignableProducts?: AssignableProduct[];
-    productTypes?: ProductType[];
-}) {
+} & ItemProductOptions) {
     const receivableItems = (purchaseOrder.items ?? []).filter((item) => isReceivable(item) && !isFullyReceived(item));
 
     const breadcrumbs: BreadcrumbItem[] = [
@@ -70,7 +70,7 @@ export default function Receive({
         { title: `PO ${purchaseOrder.po_number}`, href: route('purchase-orders.show', purchaseOrder.id) },
         { title: 'Terima Barang', href: route('purchase-orders.receive', purchaseOrder.id) },
     ];
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, transform, processing, errors } = useForm({
         purchase_order_id: purchaseOrder.id,
         receive_order_number: suggestedReceiveNumber,
         reference_number: '',
@@ -82,6 +82,14 @@ export default function Receive({
     const [overrideOpen, setOverrideOpen] = useState(false);
     const [itemToRegister, setItemToRegister] = useState<PurchaseOrderItem | null>(null);
 
+    /** The chosen lines that can still be received: a line drops out when its item is broken down or removed. */
+    const lines = data.items.filter((line) => purchaseOrder.items?.some((item) => item.id === line.purchase_order_item_id && isReceivable(item)));
+
+    const submitReceipt = () => {
+        transform((form) => ({ ...form, items: lines }));
+        post(route('purchase-orders.process-receive', purchaseOrder.id));
+    };
+
     const receiveItemsHandler: SubmitEventHandler = (e) => {
         e.preventDefault();
 
@@ -90,16 +98,13 @@ export default function Receive({
             return;
         }
 
-        post(route('purchase-orders.process-receive', purchaseOrder.id));
+        submitReceipt();
     };
 
-    const selectedLine = (item: PurchaseOrderItem) => data.items.find((line) => line.purchase_order_item_id === item.id);
+    const selectedLine = (item: PurchaseOrderItem) => lines.find((line) => line.purchase_order_item_id === item.id);
 
     const toggleSelectedItem = (item: PurchaseOrderItem, checked: boolean | string) => {
-        setData(
-            'items',
-            checked ? [...data.items, withOutstandingQuantity(item)] : data.items.filter((line) => line.purchase_order_item_id !== item.id),
-        );
+        setData('items', checked ? [...lines, withOutstandingQuantity(item)] : lines.filter((line) => line.purchase_order_item_id !== item.id));
     };
 
     const allReceivableSelected = receivableItems.length > 0 && receivableItems.every((item) => selectedLine(item) !== undefined);
@@ -107,7 +112,7 @@ export default function Receive({
     const toggleAllCheckbox = () => {
         const unselectedItems = receivableItems.filter((item) => selectedLine(item) === undefined);
 
-        setData('items', allReceivableSelected ? [] : [...data.items, ...unselectedItems.map(withOutstandingQuantity)]);
+        setData('items', allReceivableSelected ? [] : [...lines, ...unselectedItems.map(withOutstandingQuantity)]);
     };
 
     const updateLine = (item: PurchaseOrderItem, changes: Partial<ReceiveFormItem>) => {
@@ -148,7 +153,7 @@ export default function Receive({
         return [{ item, alreadyReceived, receivingNow: line.quantity_received, totalReceived: alreadyReceived + line.quantity_received }];
     });
 
-    const totalUnits = data.items.reduce((total, line) => total + (line.quantity_received || 0), 0);
+    const totalUnits = lines.reduce((total, line) => total + (line.quantity_received || 0), 0);
 
     const [openLocationIndex, setOpenLocationIndex] = useState<number | null>(null);
     const [receiveDatePopoverOpen, setReceiveDatePopoverOpen] = useState(false);
@@ -252,17 +257,22 @@ export default function Receive({
                                     {purchaseOrder.items?.map((item, index) => {
                                         const line = selectedLine(item);
                                         const problem = line ? lineProblem(item, line) : null;
-                                        const lineIndex = data.items.findIndex((selected) => selected.purchase_order_item_id === item.id);
+                                        const lineIndex = lines.findIndex((selected) => selected.purchase_order_item_id === item.id);
 
                                         return (
-                                            <TableRow key={item.id} className={isFullyReceived(item) ? 'text-muted-foreground' : undefined}>
+                                            <TableRow
+                                                key={item.id}
+                                                className={!item.is_set && isFullyReceived(item) ? 'text-muted-foreground' : undefined}
+                                            >
                                                 <TableCell>
-                                                    <Checkbox
-                                                        aria-label={`Receive ${item.product?.name ?? item.item_name}`}
-                                                        checked={line !== undefined}
-                                                        disabled={!isReceivable(item)}
-                                                        onCheckedChange={(checked) => toggleSelectedItem(item, checked)}
-                                                    />
+                                                    {!item.is_set && (
+                                                        <Checkbox
+                                                            aria-label={`Receive ${item.product?.name ?? item.item_name}`}
+                                                            checked={line !== undefined}
+                                                            disabled={!isReceivable(item)}
+                                                            onCheckedChange={(checked) => toggleSelectedItem(item, checked)}
+                                                        />
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     <ItemProductCell
@@ -281,10 +291,10 @@ export default function Receive({
                                                     {formatQuantity(item.quantity, item.product?.unit ?? item.unit)}
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">
-                                                    {formatQuantity(item.quantity_received ?? 0)}
+                                                    {item.is_set ? '-' : formatQuantity(item.quantity_received ?? 0)}
                                                 </TableCell>
                                                 <TableCell className="text-right font-medium tabular-nums">
-                                                    {formatQuantity(outstandingQuantity(item))}
+                                                    {item.is_set ? '-' : formatQuantity(outstandingQuantity(item))}
                                                 </TableCell>
                                                 <TableCell>
                                                     {line ? (
@@ -360,6 +370,8 @@ export default function Receive({
                         </CardContent>
                     </Card>
 
+                    <InputError message={errors.items} />
+
                     <Card>
                         <CardContent className="space-y-2">
                             <Label htmlFor="notes">Catatan</Label>
@@ -375,11 +387,9 @@ export default function Receive({
 
                     <div className="bg-background/95 sticky bottom-0 flex items-center justify-between gap-4 border-t py-4 backdrop-blur">
                         <p className="text-muted-foreground text-sm">
-                            {data.items.length === 0
-                                ? 'Pilih barang yang tiba.'
-                                : `${data.items.length} item, total ${formatQuantity(totalUnits)} unit`}
+                            {lines.length === 0 ? 'Pilih barang yang tiba.' : `${lines.length} item, total ${formatQuantity(totalUnits)} unit`}
                         </p>
-                        <Button type="submit" disabled={processing || data.items.length === 0 || hasLineProblems}>
+                        <Button type="submit" disabled={processing || lines.length === 0 || hasLineProblems}>
                             Terima Barang
                         </Button>
                         <ConfirmDialog
@@ -389,7 +399,7 @@ export default function Receive({
                             cancelLabel="Periksa Lagi"
                             open={overrideOpen}
                             onConfirm={() => {
-                                post(route('purchase-orders.process-receive', purchaseOrder.id));
+                                submitReceipt();
                                 setOverrideOpen(false);
                             }}
                             onOpenChange={(open) => setOverrideOpen(open)}
@@ -422,8 +432,7 @@ export default function Receive({
                     item={itemToRegister}
                     onClose={() => setItemToRegister(null)}
                     can={can}
-                    assignableProducts={assignableProducts}
-                    productTypes={productTypes}
+                    options={{ assignableProducts, productTypes, units, previousBreakdowns }}
                 />
             </ContainerLayout>
         </AppLayout>

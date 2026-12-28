@@ -80,29 +80,55 @@ class PurchaseOrderItemProductService
      */
     private function conflicts(PurchaseOrderItem $item, Product $product, ?int $expectedProductTypeId): array
     {
-        $productType = $product->productType;
-        $conflicts = [];
-
-        if (! $product->is_active) {
-            $conflicts[] = 'This product is inactive.';
-        }
+        $conflicts = $this->purchasingProblems($product);
 
         if ($product->unit !== $item->unit) {
             $productUnit = $product->unit ?? 'no unit';
             $conflicts[] = "This product is counted in {$productUnit}, but the item was ordered in {$item->unit}.";
         }
 
-        if ($expectedProductTypeId !== null && $productType?->id !== $expectedProductTypeId) {
+        if ($expectedProductTypeId !== null && $product->product_type_id !== $expectedProductTypeId) {
             $conflicts[] = 'This product does not have the expected product type.';
         }
 
-        if (! $productType) {
-            $conflicts[] = 'This product has no product type, so it cannot be received.';
-        } elseif (! $productType->default_location_id) {
-            $conflicts[] = $this->missingLocationMessage($productType);
+        return $conflicts;
+    }
+
+    /**
+     * Why a product cannot be received on any purchase order. Empty when it can.
+     *
+     * @return list<string>
+     */
+    public function purchasingProblems(Product $product): array
+    {
+        $productType = $product->productType;
+        $problems = [];
+
+        if (! $product->is_active) {
+            $problems[] = 'This product is inactive.';
         }
 
-        return $conflicts;
+        if (! $productType) {
+            $problems[] = 'This product has no product type, so it cannot be received.';
+        } elseif (! $productType->default_location_id) {
+            $problems[] = $this->missingLocationMessage($productType);
+        }
+
+        return $problems;
+    }
+
+    /**
+     * Record that the supplier sells the product. An existing link keeps its own price.
+     */
+    public function linkSupplier(Product $product, int $supplierId, float|int|string $price): void
+    {
+        DB::table('products_suppliers')->insertOrIgnore([
+            'product_id' => $product->id,
+            'supplier_id' => $supplierId,
+            'price' => $price,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     private function missingLocationMessage(ProductType $productType): string
@@ -121,6 +147,7 @@ class PurchaseOrderItemProductService
         $problem = match (true) {
             ! $purchaseOrder->canBeReceived() => 'This purchase order is completed or cancelled.',
             $item->item_name === null => 'This item was ordered as a registered product.',
+            $item->parts()->exists() => 'This item is a set. Choose products for its parts instead.',
             $item->receiveOrderItems()->exists() => 'This item has already been received, so its product can no longer change.',
             default => null,
         };
@@ -134,14 +161,7 @@ class PurchaseOrderItemProductService
 
     private function setProduct(PurchaseOrderItem $item, Product $product, ?int $expectedProductTypeId): void
     {
-        // An existing link keeps its own price.
-        DB::table('products_suppliers')->insertOrIgnore([
-            'product_id' => $product->id,
-            'supplier_id' => $item->purchaseOrder->supplier_id,
-            'price' => $item->price,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $this->linkSupplier($product, $item->purchaseOrder->supplier_id, $item->price);
 
         $item->update([
             'product_id' => $product->id,

@@ -35,7 +35,11 @@ class ReceiveOrderStoreRequest extends FormRequest
                 'required',
                 Rule::exists('purchase_order_items', 'id')
                     ->where('purchase_order_id', $this->route('purchase_order')->id)
-                    ->whereNotNull('product_id'),
+                    ->whereNotNull('product_id')
+                    ->where(fn ($query) => $query->whereNotIn('id', fn ($sets) => $sets
+                        ->select('parent_item_id')
+                        ->from('purchase_order_items')
+                        ->whereNotNull('parent_item_id'))),
             ],
             'items.*.quantity_received' => 'required|integer|min:1',
             'items.*.location_id' => 'required|exists:locations,id',
@@ -48,7 +52,7 @@ class ReceiveOrderStoreRequest extends FormRequest
     {
         return [
             'items.*.quantity_received.min' => 'The quantity received must be at least 1.',
-            'items.*.purchase_order_item_id.exists' => 'The selected item is not on this purchase order, or has no registered product yet.',
+            'items.*.purchase_order_item_id.exists' => 'The selected item is not on this purchase order, has no registered product yet, or is a set that is received by its parts.',
             'items.*.location_id.exists' => 'The selected location does not exist.',
         ];
     }

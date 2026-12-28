@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseOrder extends Model
 {
@@ -30,6 +31,14 @@ class PurchaseOrder extends Model
         return $this->hasMany(PurchaseOrderItem::class);
     }
 
+    /**
+     * The items that are received themselves: everything except sets, which are received by their parts.
+     */
+    public function receivableItems(): HasMany
+    {
+        return $this->items()->doesntHave('parts');
+    }
+
     public function receive_orders()
     {
         return $this->hasMany(ReceiveOrder::class);
@@ -49,11 +58,23 @@ class PurchaseOrder extends Model
     }
 
     /**
-     * Whether every line has been received up to its ordered quantity.
+     * Whether every line has been received up to its ordered quantity. A set counts by its parts.
      */
     public function hasReceivedAllItems(): bool
     {
-        return $this->items()->where('status', '!=', 'received')->doesntExist();
+        return $this->receivableItems()->where('status', '!=', 'received')->doesntExist();
+    }
+
+    /**
+     * Bring the status in line with what was received. An order without receipts keeps its status.
+     */
+    public function refreshReceiptStatus(): void
+    {
+        if ($this->hasReceivedAllItems()) {
+            $this->update(['status' => 'received']);
+        } elseif ($this->receivableItems()->whereIn('status', ['received', 'partially_received'])->exists()) {
+            $this->update(['status' => 'partially_received']);
+        }
     }
 
     /**

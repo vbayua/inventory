@@ -8,6 +8,7 @@ use App\Http\Controllers\OperationController;
 use App\Http\Controllers\PartnerController;
 use App\Http\Controllers\ProductionOrderController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\PurchaseOrderItemPartController;
 use App\Http\Controllers\PurchaseOrderItemProductController;
 use App\Http\Controllers\QcChecklistController;
 use App\Http\Controllers\QcInspectionController;
@@ -110,6 +111,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/{purchase_order}/receive', [PurchaseOrderController::class, 'receiveStore'])->name('purchase-orders.process-receive');
         Route::post('/{purchase_order}/items/{item}/product', [PurchaseOrderItemProductController::class, 'store'])->scopeBindings()->name('purchase-orders.items.product.register');
         Route::put('/{purchase_order}/items/{item}/product', [PurchaseOrderItemProductController::class, 'update'])->scopeBindings()->name('purchase-orders.items.product.assign');
+        Route::post('/{purchase_order}/items/{item}/parts', [PurchaseOrderItemPartController::class, 'store'])->scopeBindings()->name('purchase-orders.items.parts.store');
+        Route::delete('/{purchase_order}/items/{item}/parts/{part}', [PurchaseOrderItemPartController::class, 'destroy'])->scopeBindings()->name('purchase-orders.items.parts.destroy');
     });
 
     Route::prefix('receive-orders')->group(function () {

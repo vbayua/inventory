@@ -1,4 +1,5 @@
 import InputError from '@/components/input-error';
+import SetForm from '@/components/purchase-orders/set-form';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -6,38 +7,51 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import SelectCommand from '@/components/ui/select-command';
+import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { formatCurrency } from '@/lib/format';
-import { AssignableProduct, ItemProductAbilities, ProductType, PurchaseOrderItem } from '@/types/resources';
+import { formatCurrency, formatQuantity } from '@/lib/format';
+import { AssignableProduct, ItemProductAbilities, ItemProductOptions, ProductType, PurchaseOrderItem } from '@/types/resources';
 import { router, useForm } from '@inertiajs/react';
 import { SubmitEventHandler, useEffect, useState } from 'react';
 
 const ANY_TYPE = 'any';
 
+const OPTION_PROPS = ['assignableProducts', 'productTypes', 'units', 'previousBreakdowns'] as const;
+
 interface ItemProductDialogProps {
-    /** The line to give a product. The dialog is open while this is set. */
+    /** The line to give a product or parts. The dialog is open while this is set. */
     item: PurchaseOrderItem | null;
     onClose: () => void;
     can: ItemProductAbilities;
-    /** Optional Inertia props, loaded while the dialog is open. */
-    assignableProducts?: AssignableProduct[];
-    productTypes?: ProductType[];
+    options: ItemProductOptions;
 }
 
 /**
- * Gives an unregistered purchase order item its product. Render it outside any other form:
+ * Gives a purchase order item its product, or the parts it arrives as. Render it outside any other form:
  * submit events bubble through the dialog's portal.
  */
-export default function ItemProductDialog({ item, onClose, can, assignableProducts, productTypes }: ItemProductDialogProps) {
+export default function ItemProductDialog({ item, onClose, can, options }: ItemProductDialogProps) {
     const isOpen = item !== null;
-    const optionsMissing = !assignableProducts || !productTypes;
+    const { assignableProducts, productTypes, units, previousBreakdowns } = options;
+    const [loadedOptions, setLoadedOptions] = useState<Required<ItemProductOptions> | null>(null);
+    const optionsMissing = !assignableProducts || !productTypes || !units || !previousBreakdowns;
 
     // Every full page response drops the optional props, including one that returns validation errors.
+    // Keeping the last ones stops the open form from losing its choices, and its input, while they reload.
+    if (!optionsMissing && loadedOptions?.assignableProducts !== assignableProducts) {
+        setLoadedOptions({ assignableProducts, productTypes, units, previousBreakdowns });
+    }
+
     useEffect(() => {
         if (isOpen && optionsMissing) {
-            router.reload({ only: ['assignableProducts', 'productTypes'] });
+            router.reload({ only: [...OPTION_PROPS] });
         }
     }, [isOpen, optionsMissing]);
+
+    const canChooseProduct = Boolean(item?.item_name) && !item?.is_set;
+    const canAssign = canChooseProduct && can.assignProduct;
+    const canRegister = canChooseProduct && can.registerProduct;
+    const canChooseParts = !item?.parent_item_id && can.assignProduct;
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -45,27 +59,48 @@ export default function ItemProductDialog({ item, onClose, can, assignableProduc
                 {item && (
                     <>
                         <DialogHeader>
-                            <DialogTitle>Tentukan produk</DialogTitle>
+                            <DialogTitle>{canChooseProduct ? 'Tentukan produk' : 'Isi set'}</DialogTitle>
                             <DialogDescription>
-                                Dipesan sebagai "{item.item_name}" ({item.unit}). Bisa diubah sampai penerimaan pertama.
+                                Dipesan sebagai "{item.item_name ?? item.product?.name}" (
+                                {formatQuantity(item.quantity, item.product?.unit ?? item.unit)}).
+                                {canChooseProduct && ' Bisa diubah sampai penerimaan pertama.'}
                             </DialogDescription>
                         </DialogHeader>
-                        <Tabs defaultValue={can.assignProduct ? 'assign' : 'register'}>
-                            <TabsList className="w-full">
-                                <TabsTrigger value="assign" className="flex-1" disabled={!can.assignProduct}>
-                                    Produk terdaftar
-                                </TabsTrigger>
-                                <TabsTrigger value="register" className="flex-1" disabled={!can.registerProduct}>
-                                    Produk baru
-                                </TabsTrigger>
-                            </TabsList>
-                            <TabsContent value="assign">
-                                <AssignForm item={item} products={assignableProducts} productTypes={productTypes ?? []} onDone={onClose} />
-                            </TabsContent>
-                            <TabsContent value="register">
-                                <RegisterForm item={item} productTypes={productTypes ?? []} onDone={onClose} />
-                            </TabsContent>
-                        </Tabs>
+                        {loadedOptions ? (
+                            <Tabs defaultValue={canAssign ? 'assign' : canRegister ? 'register' : 'set'}>
+                                {canChooseProduct && (
+                                    <TabsList className="w-full">
+                                        <TabsTrigger value="assign" className="flex-1" disabled={!canAssign}>
+                                            Produk terdaftar
+                                        </TabsTrigger>
+                                        <TabsTrigger value="register" className="flex-1" disabled={!canRegister}>
+                                            Produk baru
+                                        </TabsTrigger>
+                                        {canChooseParts && (
+                                            <TabsTrigger value="set" className="flex-1">
+                                                Set
+                                            </TabsTrigger>
+                                        )}
+                                    </TabsList>
+                                )}
+                                <TabsContent value="assign">
+                                    <AssignForm
+                                        item={item}
+                                        products={loadedOptions.assignableProducts}
+                                        productTypes={loadedOptions.productTypes}
+                                        onDone={onClose}
+                                    />
+                                </TabsContent>
+                                <TabsContent value="register">
+                                    <RegisterForm item={item} productTypes={loadedOptions.productTypes} onDone={onClose} />
+                                </TabsContent>
+                                <TabsContent value="set">
+                                    <SetForm item={item} options={loadedOptions} onDone={onClose} />
+                                </TabsContent>
+                            </Tabs>
+                        ) : (
+                            <Spinner className="mx-auto" />
+                        )}
                     </>
                 )}
             </DialogContent>
@@ -80,7 +115,7 @@ function AssignForm({
     onDone,
 }: {
     item: PurchaseOrderItem;
-    products?: AssignableProduct[];
+    products: AssignableProduct[];
     productTypes: ProductType[];
     onDone: () => void;
 }) {

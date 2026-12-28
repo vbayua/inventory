@@ -21,6 +21,7 @@ class UnitSeeder extends Seeder
             ['name' => 'bottle', 'conversion_to_base' => 1, 'base_unit' => 'item', 'unit_type' => 'item'],
             ['name' => 'box', 'conversion_to_base' => 1, 'base_unit' => 'item', 'unit_type' => 'item'],
             ['name' => 'drum', 'conversion_to_base' => 1, 'base_unit' => 'item', 'unit_type' => 'item'],
+            ['name' => 'set', 'conversion_to_base' => 1, 'base_unit' => 'item', 'unit_type' => 'item'],
             ['name' => 'pcs', 'conversion_to_base' => 1, 'base_unit' => 'item', 'unit_type' => 'item'],
         ], ['name'], ['conversion_to_base', 'base_unit', 'unit_type']);
     }

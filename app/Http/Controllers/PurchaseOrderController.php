@@ -9,11 +9,14 @@ use App\Models\Location;
 use App\Models\Product;
 use App\Models\ProductType;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\QcInspection;
 use App\Models\Supplier;
 use App\Models\Unit;
 use App\Rules\Permissions\PurchaseOrderPermissions;
+use App\Service\PurchaseOrderSetService;
 use App\Service\StockOperationService;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -26,7 +29,7 @@ use Inertia\Response;
 
 class PurchaseOrderController extends Controller
 {
-    public function __construct()
+    public function __construct(private PurchaseOrderSetService $setService)
     {
         $this->authorizeResource(PurchaseOrder::class, 'purchase_order');
     }
@@ -69,7 +72,7 @@ class PurchaseOrderController extends Controller
     public function show(PurchaseOrder $purchaseOrder)
     {
         $purchaseOrder->load([
-            'items' => fn ($query) => $query->withSum('receiveOrderItems as received_quantity', 'quantity_received'),
+            'items' => fn ($query) => $this->withSetsBeforeTheirParts($query)->withSum('receiveOrderItems as received_quantity', 'quantity_received'),
             'items.product:id,name,sku,unit',
             'items.receiveOrderItems:id,purchase_order_item_id,quantity_received',
             'items.receiveOrderItems.qcInspection:id,receive_order_item_id,status',
@@ -108,21 +111,23 @@ class PurchaseOrderController extends Controller
             return $this->redirectNotReceivable($purchaseOrder);
         }
 
-        $purchaseOrder->load(
-            'items:id,purchase_order_id,price,quantity,product_id,item_name,unit,expected_product_type_id',
+        $purchaseOrder->load([
+            'items' => fn ($query) => $this->withSetsBeforeTheirParts(
+                $query->select('id', 'purchase_order_id', 'parent_item_id', 'price', 'quantity', 'product_id', 'item_name', 'unit', 'expected_product_type_id')
+            ),
             'items.product:id,name,sku,unit,product_type_id',
             'items.product.productType:id,default_location_id',
             'items.product.productType.defaultLocation:id,name',
             'supplier',
-        );
+        ]);
 
         $receiveAll = $request->boolean('receive_all', false);
 
         foreach ($purchaseOrder->items as $item) {
             $item->quantity_received = $item->getQuantityReceivedAttribute();
 
-            if (! $item->product) {
-                continue; // An unregistered item cannot be received yet, but does not block the other lines
+            if (! $item->product || $item->is_set) {
+                continue; // Not received itself, so it does not block the other lines
             }
 
             if (! $item->product->productType || ! $item->product->productType->defaultLocation) {
@@ -144,7 +149,17 @@ class PurchaseOrderController extends Controller
     }
 
     /**
-     * Choices for the dialog that gives an unregistered item its product, loaded when it opens.
+     * Marks the items that are sets, and lists each set directly before its parts.
+     */
+    private function withSetsBeforeTheirParts(HasMany $query): HasMany
+    {
+        return $query
+            ->withExists('parts as is_set')
+            ->orderByRaw('COALESCE(parent_item_id, id), id');
+    }
+
+    /**
+     * Choices for the dialog that gives an item its product or its parts, loaded when it opens.
      *
      * @return array<string, OptionalProp>
      */
@@ -156,6 +171,11 @@ class PurchaseOrderController extends Controller
                 ->orderBy('name')
                 ->get()),
             'productTypes' => Inertia::optional(fn () => ProductType::select('id', 'name', 'type_code')->get()),
+            'units' => Inertia::optional(fn () => Unit::select('name')->get()),
+            'previousBreakdowns' => Inertia::optional(fn () => $purchaseOrder->receivableItems()
+                ->whereNull('parent_item_id')
+                ->get()
+                ->mapWithKeys(fn (PurchaseOrderItem $item) => [$item->id => $this->setService->previousBreakdown($item)])),
         ];
     }
 
@@ -196,10 +216,12 @@ class PurchaseOrderController extends Controller
             ]);
 
             foreach ($receiveOrder['items'] as $item) {
-                $purchaseOrderItem = $purchaseOrder->items()->find($item['purchase_order_item_id']);
+                $purchaseOrderItem = $purchaseOrder->receivableItems()->find($item['purchase_order_item_id']);
 
                 if (! $purchaseOrderItem) {
-                    continue; // Skip if the line was removed from the purchase order
+                    throw ValidationException::withMessages([
+                        'items' => 'This purchase order was changed while you were receiving. Check the items and try again.',
+                    ]);
                 }
 
                 $quantityToReceive = $item['quantity_received'];
@@ -229,16 +251,7 @@ class PurchaseOrderController extends Controller
                 }
             }
 
-            // Update the purchase order status based on all items' statuses
-            $allItems = $purchaseOrder->items()->get(['status']);
-            $allReceived = $allItems->every(fn ($item) => $item->status === 'received');
-            $anyReceived = $allItems->contains(fn ($item) => in_array($item->status, ['received', 'partially_received']));
-
-            if ($allReceived) {
-                $purchaseOrder->update(['status' => 'received']);
-            } elseif ($anyReceived) {
-                $purchaseOrder->update(['status' => 'partially_received']);
-            }
+            $purchaseOrder->refreshReceiptStatus();
         } catch (ValidationException $e) {
             DB::rollBack();
 
