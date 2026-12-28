@@ -117,6 +117,7 @@ describe('Purchase Order Management', function () {
             assertDatabaseHas('purchase_orders', [
                 'po_number' => $setup['poPayload']['po_number'],
                 'supplier_id' => $setup['supplier']->id,
+                'expected_delivery_date' => $setup['poPayload']['expected_delivery_date'],
                 'status' => 'pending',
             ]);
 

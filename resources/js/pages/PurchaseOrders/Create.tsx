@@ -62,7 +62,7 @@ export default function Create({
         po_number: '',
         supplier_id: selectedSupplierId ? String(selectedSupplierId) : '',
         order_date: '',
-        expected_date: '',
+        expected_delivery_date: '',
         items: [] as OrderLine[],
         notes: '',
         total_price: 0,
@@ -223,18 +223,18 @@ export default function Create({
                             <InputError message={errors.order_date} className="mt-1" />
                         </div>
                         <div className="">
-                            <Label htmlFor="expected_date">Perkiraan Tanggal Kirim</Label>
+                            <Label htmlFor="expected_delivery_date">Perkiraan Tanggal Kirim</Label>
                             <Popover open={expectedDateOpen} onOpenChange={setExpectedDateOpen} defaultOpen={false}>
                                 <PopoverTrigger asChild>
                                     <Button
                                         variant={'outline'}
                                         className={cn(
                                             'mt-2 w-full pl-3 text-left font-normal',
-                                            errors.expected_date && 'text-muted-foreground border-red-500',
+                                            errors.expected_delivery_date && 'text-muted-foreground border-red-500',
                                         )}
                                     >
-                                        {data.expected_date ? (
-                                            format(new Date(data.expected_date), 'yyyy-MM-dd')
+                                        {data.expected_delivery_date ? (
+                                            format(new Date(data.expected_delivery_date), 'yyyy-MM-dd')
                                         ) : (
                                             <span className="text-muted-foreground">Pilih tanggal</span>
                                         )}
@@ -248,12 +248,12 @@ export default function Create({
                                         startMonth={data.order_date ? new Date(data.order_date) : new Date()}
                                         endMonth={new Date(new Date().getFullYear() + 2, 11)}
                                         disabled={data.order_date ? { before: new Date(data.order_date) } : undefined}
-                                        selected={data.expected_date ? new Date(data.expected_date) : undefined}
+                                        selected={data.expected_delivery_date ? new Date(data.expected_delivery_date) : undefined}
                                         onSelect={(date) => {
                                             if (date) {
-                                                setData('expected_date', format(date, 'yyyy-MM-dd'));
+                                                setData('expected_delivery_date', format(date, 'yyyy-MM-dd'));
                                             } else {
-                                                setData('expected_date', '');
+                                                setData('expected_delivery_date', '');
                                             }
                                             setExpectedDateOpen(false);
                                         }}
@@ -261,7 +261,7 @@ export default function Create({
                                     />
                                 </PopoverContent>
                             </Popover>
-                            <InputError message={errors.expected_date} className="mt-1" />
+                            <InputError message={errors.expected_delivery_date} className="mt-1" />
                         </div>
                     </div>
                     <div className="space-y-2">
