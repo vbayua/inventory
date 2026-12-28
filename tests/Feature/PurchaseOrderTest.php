@@ -411,6 +411,29 @@ describe('Purchase Order Management', function () {
         });
     });
 
+    describe('Updating Purchase Order Notes', function () {
+        test('saves the note without changing the status', function (?string $note) {
+            $po = PurchaseOrder::factory()->create(['status' => 'partially_received', 'notes' => 'Old note']);
+
+            asAdmin()
+                ->from(route('purchase-orders.show', $po))
+                ->put(route('purchase-orders.update', $po), ['notes' => $note])
+                ->assertSessionHasNoErrors()
+                ->assertRedirect(route('purchase-orders.show', $po));
+
+            expect($po->refresh()->notes)->toBe($note)
+                ->and($po->status)->toBe('partially_received');
+        })->with(['new note' => 'Deliver to gate B', 'cleared note' => null]);
+
+        test('ignores a status sent with the note', function () {
+            $po = PurchaseOrder::factory()->create(['status' => 'pending']);
+
+            asAdmin()->put(route('purchase-orders.update', $po), ['notes' => 'Deliver to gate B', 'status' => 'cancelled']);
+
+            expect($po->refresh()->status)->toBe('pending');
+        });
+    });
+
     describe('Cancelling Purchase Orders', function () {
         test('can cancel purchase order with no receive orders or qc inspections', function () {
             $setup = createPurchaseOrderWithItems(itemCount: 1);

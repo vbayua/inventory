@@ -85,9 +85,7 @@ class PurchaseOrderController extends Controller
 
     public function update(UpdatePurchaseOrderRequest $request, PurchaseOrder $purchaseOrder)
     {
-        $purchaseOrder->update([
-            'status' => 'cancelled',
-        ]);
+        $purchaseOrder->update($request->validated());
 
         return redirect()->back()->with('success', 'Purchase order updated successfully.');
     }

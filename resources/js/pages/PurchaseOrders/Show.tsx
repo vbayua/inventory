@@ -87,19 +87,21 @@ export default function Show({ purchaseOrder, receiveOrders }: { purchaseOrder: 
     };
 
     const handleSavePurchaseOrderNote = () => {
-        setEditNoteOpen(false);
-        if (purchaseOrderNotes !== purchaseOrder.notes) {
-            router.put(
-                route('purchase-orders.update', { id: purchaseOrder.id }),
-                { notes: purchaseOrderNotes },
-                {
-                    onSuccess: () => {
-                        setEditNoteOpen(false);
-                        router.reload({ only: ['purchase-orders'] });
-                    },
-                },
-            );
+        if (purchaseOrderNotes === (purchaseOrder.notes ?? '')) {
+            setEditNoteOpen(false);
+            return;
         }
+
+        router.put(
+            route('purchase-orders.update', { id: purchaseOrder.id }),
+            { notes: purchaseOrderNotes },
+            {
+                onSuccess: () => setEditNoteOpen(false),
+                onError: (errors) => {
+                    toast.error(errors.notes ?? 'Catatan gagal disimpan.');
+                },
+            },
+        );
     };
 
     const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
