@@ -280,14 +280,8 @@ class PurchaseOrderController extends Controller
     {
         $this->authorize('close', $purchaseOrder);
 
-        $hasApprovedQcInspection = QcInspection::whereHas('receiveOrder', function ($query) use ($purchaseOrder) {
-            $query->where('purchase_order_id', $purchaseOrder->id);
-        })->whereHas('approval', function ($query) {
-            $query->where('status', 'approved');
-        })->exists();
-
-        if (! $hasApprovedQcInspection) {
-            return back()->withErrors('Purchase order cannot be closed without at least one approved QC inspection.');
+        if (! $purchaseOrder->hasQcOutcome()) {
+            return back()->withErrors(['message' => 'Purchase order cannot be closed until a QC inspection is approved or every inspection is rejected.']);
         }
 
         $purchaseOrder->update(['status' => 'completed']);

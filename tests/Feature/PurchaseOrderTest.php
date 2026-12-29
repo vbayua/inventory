@@ -68,6 +68,33 @@ function createPurchaseOrderWithItems(
     ];
 }
 
+/**
+ * A fully received order with one receipt per given QC inspection status.
+ *
+ * @param  list<string>  $inspectionStatuses
+ */
+function createReceivedOrderWithInspections(array $inspectionStatuses): PurchaseOrder
+{
+    $purchaseOrder = PurchaseOrder::factory()->create(['status' => 'received']);
+    $item = $purchaseOrder->items()->create(['product_id' => productWithSupplier()->id, 'quantity' => 10, 'price' => 1, 'status' => 'received']);
+
+    foreach ($inspectionStatuses as $index => $inspectionStatus) {
+        $receiveOrder = $purchaseOrder->receive_orders()->create(['receive_number' => "RCV-910{$index}", 'receive_date' => now()]);
+        $receiveOrderItem = $item->receiveOrderItems()->create(['receive_order_id' => $receiveOrder->id, 'quantity_received' => 10]);
+        $inspection = QcInspection::create([
+            'receive_order_id' => $receiveOrder->id,
+            'receive_order_item_id' => $receiveOrderItem->id,
+            'status' => $inspectionStatus,
+        ]);
+
+        if (! in_array($inspectionStatus, ['pending', 'checking'], true)) {
+            $inspection->approval()->create(); // Submitting an inspection opens a pending approval, even for a rejection
+        }
+    }
+
+    return $purchaseOrder;
+}
+
 // ===========================================================================
 // SECTION 1: Managing Purchase Orders (CRUD + Status)
 // ===========================================================================
@@ -453,6 +480,26 @@ describe('Purchase Order Management', function () {
 
             expect($po->refresh()->status)->toBe('completed');
         });
+
+        test('closes an order when every receipt failed qc', function () {
+            $po = createReceivedOrderWithInspections(['reject', 'reject']);
+
+            asAdmin()->put(route('purchase-orders.close', $po))->assertSessionHasNoErrors();
+
+            expect($po->refresh()->status)->toBe('completed');
+        });
+
+        test('does not close an order with a rejected receipt while another receipt awaits a qc decision', function (string $undecidedStatus) {
+            $po = createReceivedOrderWithInspections(['reject', $undecidedStatus]);
+
+            asAdmin()->put(route('purchase-orders.close', $po))->assertSessionHasErrors('message');
+
+            expect($po->refresh()->status)->toBe('received');
+        })->with([
+            'not inspected yet' => 'pending',
+            'being inspected' => 'checking',
+            'passed but not approved' => 'pass',
+        ]);
     });
 
     describe('Reopening Purchase Orders', function () {

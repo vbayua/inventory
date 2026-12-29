@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class PurchaseOrder extends Model
 {
@@ -44,6 +45,11 @@ class PurchaseOrder extends Model
         return $this->hasMany(ReceiveOrder::class);
     }
 
+    public function qcInspections(): HasManyThrough
+    {
+        return $this->hasManyThrough(QcInspection::class, ReceiveOrder::class);
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);
@@ -75,6 +81,19 @@ class PurchaseOrder extends Model
         } elseif ($this->receivableItems()->whereIn('status', ['received', 'partially_received'])->exists()) {
             $this->update(['status' => 'partially_received']);
         }
+    }
+
+    /**
+     * Whether QC allows closing: something was approved into stock, or everything received was rejected.
+     * An order whose receipts were all rejected can no longer be cancelled, so closing is its only way to end.
+     */
+    public function hasQcOutcome(): bool
+    {
+        if ($this->qcInspections()->whereRelation('approval', 'status', 'approved')->exists()) {
+            return true;
+        }
+
+        return $this->qcInspections()->exists() && $this->qcInspections()->needsAction()->doesntExist();
     }
 
     /**
