@@ -66,6 +66,76 @@ it('stores the manufacture and expiry dates on the new batch', function () {
         ->and(Stock::where('batch_id', $batch->id)->value('quantity'))->toEqual(10);
 });
 
+it('stores the minimum quantity on the new batch and its stock', function (array $dates) {
+    $this->actingAs($this->inspector)
+        ->post(route('qc.inspections.approve', $this->inspection), ['minimum_quantity' => 25, ...$dates])
+        ->assertSessionHas('success');
+
+    $batch = Batch::where('product_id', $this->product->id)->sole();
+    $stock = Stock::where('batch_id', $batch->id)->sole();
+
+    expect($batch->minimum_quantity)->toEqual(25)
+        ->and($stock->minimum_quantity)->toEqual(25)
+        ->and($stock->status)->toBe('low_stock');
+})->with([
+    'without batch dates' => [[]],
+    'with batch dates' => [['manufacture_date' => '2026-12-01', 'expiry_date' => '2028-12-01']],
+]);
+
+it('keeps the minimum quantity of an existing batch', function () {
+    $batch = Batch::create([
+        'product_id' => $this->product->id,
+        'batch_number' => 'EXISTING-1',
+        'batch_date' => now()->toDateString(),
+        'supplier_id' => $this->product->suppliers()->first()->id,
+        'minimum_quantity' => 5,
+        'user_id' => $this->inspector->id,
+    ]);
+
+    $this->actingAs($this->inspector)
+        ->post(route('qc.inspections.approve', $this->inspection), ['batch_id' => $batch->id, 'minimum_quantity' => 25])
+        ->assertSessionHas('success');
+
+    $stock = Stock::where('batch_id', $batch->id)->sole();
+
+    expect($batch->refresh()->minimum_quantity)->toEqual(5)
+        ->and($stock->minimum_quantity)->toEqual(5)
+        ->and($stock->status)->toBe('available');
+});
+
+it('dates packaging stock and its new batch on the receive date', function (array $dates) {
+    $this->travelTo('2027-01-02 09:00:00');
+    $this->inspection->receiveOrder->update(['receive_date' => '2026-12-30']);
+
+    $this->actingAs($this->inspector)
+        ->get(route('qc.inspections.show', $this->inspection))
+        ->assertInertia(fn (Assert $page) => $page->where('suggestedBatchNumber', "26-{$this->product->sku}-A-1"));
+    $this->post(route('qc.inspections.approve', $this->inspection), $dates)->assertSessionHas('success');
+
+    $batch = Batch::where('product_id', $this->product->id)->sole();
+
+    expect($batch->batch_number)->toBe("26-{$this->product->sku}-A-1")
+        ->and($batch->batch_date->toDateString())->toBe('2026-12-30')
+        ->and(Operation::where('batch_id', $batch->id)->sole()->operation_date->toDateString())->toBe('2026-12-30')
+        ->and($this->inspection->approval->refresh()->approved_at->toDateString())->toBe('2027-01-02');
+})->with([
+    'without batch dates' => [[]],
+    'with batch dates' => [['manufacture_date' => '2026-12-01', 'expiry_date' => '2028-12-01']],
+]);
+
+it('dates raw material and finished goods stock on the approval date', function (string $typeCode) {
+    $this->travelTo('2027-01-02 09:00:00');
+    $this->product->update(['product_type_id' => ProductType::where('type_code', $typeCode)->value('id')]);
+    $this->inspection->receiveOrder->update(['receive_date' => '2026-12-30']);
+
+    $this->actingAs($this->inspector)->post(route('qc.inspections.approve', $this->inspection))->assertSessionHas('success');
+
+    $batch = Batch::where('product_id', $this->product->id)->sole();
+
+    expect($batch->batch_date->toDateString())->toBe('2027-01-02')
+        ->and(Operation::where('batch_id', $batch->id)->sole()->operation_date->toDateString())->toBe('2027-01-02');
+})->with(['RMP', 'FG']);
+
 it('rejects an expiry date before the manufacture date', function () {
     $this->actingAs($this->inspector)
         ->post(route('qc.inspections.approve', $this->inspection), [

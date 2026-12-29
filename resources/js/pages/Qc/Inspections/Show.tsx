@@ -209,7 +209,7 @@ export default function Show({ inspection, availableChecklists, batch, suggested
                     batch_id: selectedBatch?.id ?? null,
                     manufacture_date: selectedBatch ? null : manufactureDate || null,
                     expiry_date: selectedBatch ? null : expiryDate || null,
-                    minimum_quantity: minimumQuantity,
+                    minimum_quantity: selectedBatch ? null : minimumQuantity,
                     approval_notes: approvalNotes.trim() !== '' ? approvalNotes : null,
                 },
                 {

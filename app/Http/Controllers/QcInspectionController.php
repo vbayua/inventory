@@ -23,6 +23,11 @@ use Inertia\Inertia;
 
 class QcInspectionController extends Controller
 {
+    /**
+     * Product types whose approved stock is dated on the day it was received.
+     */
+    private const PACKAGING_TYPE_CODES = ['PP', 'PS', 'PC', 'PT'];
+
     public function __construct()
     {
         $this->authorizeResource(QcInspection::class, 'inspection');
@@ -310,6 +315,7 @@ class QcInspectionController extends Controller
         $unit = $product->unit;
         $locationId = $receiveOrderItem->location_id;
         $batchId = $request->batch_id;
+        $minimumQuantity = $batchId ? Batch::findOrFail($batchId)->minimum_quantity : $request->integer('minimum_quantity');
         $supplierId = $receiveOrderItem->purchaseOrderItem->purchaseOrder->supplier_id;
         $quantity = $product->productType->type_code !== 'RMP' ? $inspection->quantity_passed : $receiveOrderItem->quantity_received;
 
@@ -318,11 +324,13 @@ class QcInspectionController extends Controller
             'batch_id' => $batchId,
             'supplier_id' => $supplierId,
             'quantity' => $quantity,
+            'minimum_quantity' => $minimumQuantity,
             'quality_status' => 'approved',
             'unit' => $unit,
+            'date' => $this->receivedOn($inspection),
         ]);
 
-        $approved = DB::transaction(function () use ($inspection, $stockData, $product, $request, $supplierId): bool {
+        $approved = DB::transaction(function () use ($inspection, $stockData, $product, $request, $supplierId, $minimumQuantity): bool {
             // Lock the inspection before checking, so a repeated request waits here and then sees
             // the first approval instead of adding the stock again.
             QcInspection::whereKey($inspection->getKey())->lockForUpdate()->firstOrFail();
@@ -337,7 +345,9 @@ class QcInspectionController extends Controller
                 $stockData = $stockData->with(['batch_id' => app(BatchAssignmentService::class)->determineBatch(
                     product: $product,
                     operationType: 'inbound',
+                    operationDate: $stockData['date'],
                     supplierId: $supplierId,
+                    minQty: $minimumQuantity,
                     manufactureDate: $request->input('manufacture_date'),
                     expiryDate: $request->input('expiry_date'),
                 )]);
@@ -352,6 +362,7 @@ class QcInspectionController extends Controller
                 $stockData['quantity'],
                 $stockData['unit'],
                 'Receive Stock of '.$product->name.' ('.$product->sku.') from '.$inspection->receiveOrder->receive_number.' with QC Inspection Approved '.'by '.$inspection->inspector->name,
+                $stockData['date'],
             );
 
             $inspection->operationContext()->create([
@@ -383,6 +394,17 @@ class QcInspectionController extends Controller
     }
 
     /**
+     * The receive date for packaging, which dates its stock and new batch. Null for other product types,
+     * whose stock is dated on the day of approval.
+     */
+    private function receivedOn(QcInspection $inspection): ?string
+    {
+        $typeCode = $inspection->receiveOrderItem?->purchaseOrderItem?->product?->productType?->type_code;
+
+        return in_array($typeCode, self::PACKAGING_TYPE_CODES, true) ? $inspection->receiveOrder?->receive_date : null;
+    }
+
+    /**
      * Previews the batch number a new batch would get if this inspection were approved today.
      * Null once the inspection can no longer be approved.
      */
@@ -398,7 +420,7 @@ class QcInspectionController extends Controller
             $purchaseOrderItem->product,
             $purchaseOrderItem->product->sku,
             $purchaseOrderItem->purchaseOrder?->supplier_id,
-            now()->toDateString(),
+            $this->receivedOn($inspection) ?? now()->toDateString(),
         );
     }
 
