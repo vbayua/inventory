@@ -60,10 +60,6 @@ export function DataTable<TData, TValue>({ columns, data, links, clientSide = fa
         },
     });
 
-    const viewDetails = (row: TData) => {
-        router.visit(route('purchase-orders.show', { id: (row as any).id }));
-    };
-
     return (
         <div>
             <div className="mb-4 flex items-center justify-between overflow-x-auto">
@@ -85,8 +81,8 @@ export function DataTable<TData, TValue>({ columns, data, links, clientSide = fa
                         <Field>
                             <Input
                                 placeholder="Search..."
-                                value={(table.getState().globalFilter ?? '') as string}
-                                onChange={(e) => debouncedSetGlobalFilter(e.target.value)}
+                                value={(table.getState().globalFilter as string ?? '') as string}
+                                onChange={(e) => table.setGlobalFilter(e.target.value)}
                                 className="h-8 w-2xl max-w-3xl sm:w-full"
                                 id="globalSearch"
                                 name="globalSearch"
